@@ -8,7 +8,7 @@ export default function Footer() {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="relative bg-slate-950 pt-20 pb-8 border-t border-white/5 overflow-hidden">
+    <footer className="no-print relative bg-slate-950 pt-20 pb-8 border-t border-white/5 overflow-hidden">
       
       {/* Efek Ambient Glow (Menyilang agar lebih estetik) */}
       <div className="absolute top-0 left-0 w-[500px] h-[500px] bg-amber-500/5 rounded-full blur-[120px] pointer-events-none z-0 -translate-y-1/2 -translate-x-1/2"></div>

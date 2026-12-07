@@ -80,6 +80,11 @@ Website ini dirancang dengan pendekatan antarmuka modern bernuansa **Dark Slate 
 ### 6. 🎨 Custom Favicon & Brand Identity
 - Seluruh ikon tab browser (`favicon.ico`, `icon.png`, `apple-icon.png`) dan metadata OpenGraph menggunakan logo resmi **Fajar Trans Madiun** (bukan ikon bawaan Vercel/Next.js).
 
+### 7. 🔐 Panel Operasional Internal (`/sim`)
+- Panel operasional internal berbasis web pada rute terpisah `/sim` dan API `/api/sim` (tidak ditampilkan pada navigasi publik dan dilengkapi kontrol akses login berbasis cookie sesi `HttpOnly` melalui `/api/sim/auth`).
+- Mendukung pengelolaan master armada, pelanggan, dan layanan, pencatatan reservasi dengan perhitungan tarif otomatis dan ringkasan WhatsApp, filter & rekap transaksi, laporan pendapatan dan utilisasi siap cetak PDF/CSV, peta lokasi titik jemput Madiun–Magetan, pemeriksaan integritas data, serta cadangan/pemulihan JSON & ekspor CSV.
+- Jalankan pengujian otomatis dengan `npm test`.
+
 ---
 
 ## 🚘 Katalog Armada & Tarif

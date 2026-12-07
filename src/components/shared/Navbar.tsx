@@ -30,7 +30,7 @@ export default function Navbar() {
 
   return (
     <nav 
-      className={`fixed top-0 z-50 w-full transition-all duration-500 ease-in-out
+      className={`no-print fixed top-0 z-50 w-full transition-all duration-500 ease-in-out
         ${scrolled 
           ? "bg-slate-950/70 backdrop-blur-xl border-b border-white/5 py-3 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)]" 
           : "bg-transparent py-5" // Lebih tebal dan transparan saat di paling atas

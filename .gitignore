@@ -12,6 +12,13 @@
 
 # testing
 /coverage
+/.test-dist
+/.test-dist-export
+
+# local docs & office generators
+/docs/
+/scripts/generate-logbooks-and-office.py
+/scripts/export-sim-datasets.mjs
 
 # next.js
 /.next/
