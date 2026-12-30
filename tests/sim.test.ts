@@ -310,19 +310,24 @@ describe("Fajar Trans Operasional Rental (/sim)", () => {
     assert.ok(csv.includes("Innova Reborn"));
   });
 
-  it("internal auth verifies valid credentials and signed session tokens", () => {
-    const okUser = authenticateSimUser("admin", "FajarTrans2026!");
+  it("internal auth only allows the single owner account and verifies signed session tokens", () => {
+    const okUser = authenticateSimUser("owner", "OwnerFajar2026!");
     assert.ok(okUser);
-    assert.equal(okUser.username, "admin");
+    assert.equal(okUser.username, "owner");
+    assert.equal(okUser.role, "Owner");
 
-    assert.equal(authenticateSimUser("admin", "wrong-pass"), null);
-    assert.equal(authenticateSimUser("unknown", "FajarTrans2026!"), null);
+    // Legacy admin/staff accounts and wrong passwords must be rejected
+    assert.equal(authenticateSimUser("admin", "FajarTrans2026!"), null);
+    assert.equal(authenticateSimUser("staff", "StaffMadiun2026!"), null);
+    assert.equal(authenticateSimUser("owner", "wrong-pass"), null);
+    assert.equal(authenticateSimUser("unknown", "OwnerFajar2026!"), null);
 
     const now = Date.now();
     const token = createSessionToken(okUser, now);
     const verified = verifySessionToken(token, now + 1000);
     assert.ok(verified);
-    assert.equal(verified.sub, "admin");
+    assert.equal(verified.sub, "owner");
+    assert.equal(verified.role, "Owner");
 
     assert.equal(verifySessionToken(`${token}x`, now + 1000), null);
     assert.equal(verifySessionToken(token, now + 13 * 60 * 60 * 1000), null);

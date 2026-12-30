@@ -136,7 +136,7 @@ export default function SimLoginForm() {
           </form>
 
           <p className="mt-5 pt-4 border-t border-[#ECEEE9] text-xs text-[#6B7068] leading-relaxed">
-            Hanya untuk pemilik dan staf operasional Fajar Trans Madiun.
+            Hanya untuk owner Fajar Trans Madiun.
           </p>
         </div>
 

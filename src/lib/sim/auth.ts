@@ -6,40 +6,28 @@ const SESSION_TTL_SECONDS = 60 * 60 * 12; // 12 jam
 export interface SimAuthUser {
   username: string;
   name: string;
-  role: string;
+  role: "Owner";
 }
 
-interface StoredUser extends SimAuthUser {
+interface StoredOwner extends SimAuthUser {
   password: string;
 }
 
 export interface SimSessionPayload {
   sub: string;
   name: string;
-  role: string;
+  role: "Owner";
   exp: number;
 }
 
-const DEFAULT_USERS: StoredUser[] = [
-  {
-    username: "admin",
-    password: process.env.SIM_ADMIN_PASSWORD || "FajarTrans2026!",
-    name: "Admin Operasional",
-    role: "Administrator",
-  },
-  {
-    username: "owner",
+function getOwnerAccount(): StoredOwner {
+  return {
+    username: (process.env.SIM_OWNER_USERNAME || "owner").trim(),
     password: process.env.SIM_OWNER_PASSWORD || "OwnerFajar2026!",
-    name: "Pengelola Fajar Trans",
-    role: "Pemilik",
-  },
-  {
-    username: "staff",
-    password: process.env.SIM_STAFF_PASSWORD || "StaffMadiun2026!",
-    name: "Staf Reservasi",
-    role: "Operasional",
-  },
-];
+    name: "Owner Fajar Trans",
+    role: "Owner",
+  };
+}
 
 function getAuthSecret(): string {
   return (
@@ -48,35 +36,10 @@ function getAuthSecret(): string {
   );
 }
 
-function getConfiguredUsers(): StoredUser[] {
-  const raw = process.env.SIM_USERS_JSON;
-  if (raw) {
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        const valid = parsed.filter(
-          (item): item is StoredUser =>
-            typeof item === "object" &&
-            item !== null &&
-            typeof (item as Record<string, unknown>).username === "string" &&
-            typeof (item as Record<string, unknown>).password === "string" &&
-            typeof (item as Record<string, unknown>).name === "string" &&
-            typeof (item as Record<string, unknown>).role === "string"
-        );
-        if (valid.length > 0) return valid;
-      }
-    } catch {
-      // fallback ke konfigurasi standar jika env JSON tidak valid
-    }
-  }
-  return DEFAULT_USERS;
-}
-
 function timingSafeTextEqual(a: string, b: string): boolean {
   const bufA = Buffer.from(a, "utf8");
   const bufB = Buffer.from(b, "utf8");
   if (bufA.length !== bufB.length) {
-    // Tetap jalankan perbandingan dummy agar waktu konstan
     crypto.timingSafeEqual(bufA, bufA);
     return false;
   }
@@ -90,18 +53,19 @@ export function authenticateSimUser(
   const normalized = username.trim().toLowerCase();
   if (!normalized || !password) return null;
 
-  const users = getConfiguredUsers();
-  const matched = users.find((u) => u.username.toLowerCase() === normalized);
-  if (!matched) return null;
+  const owner = getOwnerAccount();
+  if (owner.username.toLowerCase() !== normalized) {
+    return null;
+  }
 
-  if (!timingSafeTextEqual(password, matched.password)) {
+  if (!timingSafeTextEqual(password, owner.password)) {
     return null;
   }
 
   return {
-    username: matched.username,
-    name: matched.name,
-    role: matched.role,
+    username: owner.username,
+    name: owner.name,
+    role: owner.role,
   };
 }
 
@@ -119,7 +83,7 @@ export function createSessionToken(
   const payload: SimSessionPayload = {
     sub: user.username,
     name: user.name,
-    role: user.role,
+    role: "Owner",
     exp: Math.floor(nowMs / 1000) + SESSION_TTL_SECONDS,
   };
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString(
@@ -149,7 +113,7 @@ export function verifySessionToken(
     if (
       typeof parsed.sub !== "string" ||
       typeof parsed.name !== "string" ||
-      typeof parsed.role !== "string" ||
+      parsed.role !== "Owner" ||
       typeof parsed.exp !== "number"
     ) {
       return null;
@@ -160,7 +124,7 @@ export function verifySessionToken(
     return {
       sub: parsed.sub,
       name: parsed.name,
-      role: parsed.role,
+      role: "Owner",
       exp: parsed.exp,
     };
   } catch {

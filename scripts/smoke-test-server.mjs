@@ -61,19 +61,25 @@ try {
   });
   assert.equal(unauthPostApi.status, 401);
 
-  // 4. Auth login rejects wrong credentials (401)
-  const badLogin = await fetch(`http://127.0.0.1:${port}/api/sim/auth`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "admin", password: "wrong" }),
-  });
-  assert.equal(badLogin.status, 401);
+  // 4. Auth login rejects wrong credentials and removed admin/staff accounts (401)
+  for (const creds of [
+    { username: "owner", password: "wrong" },
+    { username: "admin", password: "FajarTrans2026!" },
+    { username: "staff", password: "StaffMadiun2026!" },
+  ]) {
+    const badLogin = await fetch(`http://127.0.0.1:${port}/api/sim/auth`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(creds),
+    });
+    assert.equal(badLogin.status, 401);
+  }
 
-  // 5. Auth login succeeds with valid credentials & returns session cookie
+  // 5. Auth login succeeds with single owner account & returns session cookie
   const goodLogin = await fetch(`http://127.0.0.1:${port}/api/sim/auth`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "admin", password: "FajarTrans2026!" }),
+    body: JSON.stringify({ username: "owner", password: "OwnerFajar2026!" }),
   });
   assert.equal(goodLogin.status, 200);
   const setCookie = goodLogin.headers.get("set-cookie");
