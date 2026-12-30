@@ -1,15 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
+import { carList } from "@/lib/data";
 import {
-  createInitialDatabase,
-  generateFinancialSummaryReport,
-  generateFleetUtilizationAndDecisionsReport,
-  parseAndVerifyBackupJson,
-  runAllFiveTestScenarios,
-  serializeBackupJson,
-  validateDatabaseIntegrity,
+  createEmptyRentalData,
+  deleteArmada,
+  deleteSewa,
+  importCatalogArmada,
+  parseBackupJson,
+  recordSewaPayment,
+  saveArmada,
+  saveSewa,
+  toggleArmadaKondisi,
+  updateSewaStatus,
 } from "@/lib/sim";
-import type { SimDatabase } from "@/lib/sim";
+import type {
+  ArmadaInput,
+  ArmadaKondisi,
+  SewaInput,
+  SewaStatus,
+} from "@/lib/sim";
 import { SIM_SESSION_COOKIE, verifySessionToken } from "@/lib/sim/auth";
+import {
+  deleteArmadaFromSupabase,
+  deleteSewaFromSupabase,
+  getStorageMode,
+  loadServerRentalData,
+  persistArmadaBatchToSupabase,
+  persistArmadaToSupabase,
+  persistSewaToSupabase,
+  replaceAllDataInSupabase,
+} from "@/lib/sim/storage";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -17,22 +36,6 @@ export const revalidate = 0;
 const NO_CACHE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
 };
-
-function isSimDatabaseShape(value: unknown): value is SimDatabase {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return false;
-  }
-  const v = value as Record<string, unknown>;
-  return (
-    Array.isArray(v.armada) &&
-    Array.isArray(v.pelanggan) &&
-    Array.isArray(v.layanan) &&
-    Array.isArray(v.transaksi) &&
-    Array.isArray(v.lokasi_gis) &&
-    typeof v.metadata === "object" &&
-    v.metadata !== null
-  );
-}
 
 function requireAuth(request: NextRequest) {
   const token = request.cookies.get(SIM_SESSION_COOKIE)?.value;
@@ -48,25 +51,16 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const db = createInitialDatabase();
-  const integrityErrors = validateDatabaseIntegrity(db);
-  const financialReport = generateFinancialSummaryReport(db);
-  const fleetReport = generateFleetUtilizationAndDecisionsReport(db);
-  const scenarios = runAllFiveTestScenarios(db);
-
+  const loaded = await loadServerRentalData();
   return NextResponse.json(
     {
-      status: integrityErrors.length === 0 ? "healthy" : "degraded",
-      integrityErrors,
-      database: db,
-      reports: {
-        financial: financialReport,
-        fleet: fleetReport,
-      },
-      scenarios,
+      ok: !loaded.error,
+      storageMode: loaded.storageMode,
+      data: loaded.data,
+      error: loaded.error,
       serverTimestamp: new Date().toISOString(),
     },
-    { status: 200, headers: NO_CACHE_HEADERS }
+    { status: loaded.error ? 500 : 200, headers: NO_CACHE_HEADERS }
   );
 }
 
@@ -99,90 +93,233 @@ export async function POST(request: NextRequest) {
   const body = rawBody as Record<string, unknown>;
   const action = typeof body.action === "string" ? body.action : "";
 
-  if (action === "run-tests") {
-    let candidateDb: SimDatabase;
-    if (body.database === undefined) {
-      candidateDb = createInitialDatabase();
-    } else if (isSimDatabaseShape(body.database)) {
-      candidateDb = body.database;
-    } else {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: "Struktur parameter database tidak valid (harus memuat 5 tabel & metadata).",
-        },
-        { status: 422, headers: NO_CACHE_HEADERS }
-      );
-    }
-    const integrityErrors = validateDatabaseIntegrity(candidateDb);
-    if (integrityErrors.length > 0) {
-      return NextResponse.json(
-        { ok: false, integrityErrors },
-        { status: 422, headers: NO_CACHE_HEADERS }
-      );
-    }
-    const scenarios = runAllFiveTestScenarios(candidateDb);
-    return NextResponse.json(
-      {
-        ok: scenarios.every((s) => s.passed),
-        scenarios,
-        executedAt: new Date().toISOString(),
-      },
-      { status: 200, headers: NO_CACHE_HEADERS }
-    );
-  }
-
   if (action === "validate-backup") {
     const backupJson =
       typeof body.backupJson === "string" ? body.backupJson : "";
     if (!backupJson.trim()) {
       return NextResponse.json(
-        { ok: false, error: "Parameter backupJson wajib diisi." },
+        { ok: false, error: "Isi file cadangan kosong." },
         { status: 400, headers: NO_CACHE_HEADERS }
       );
     }
-    const result = parseAndVerifyBackupJson(backupJson);
+    const result = parseBackupJson(backupJson);
     return NextResponse.json(result, {
       status: result.ok ? 200 : 422,
       headers: NO_CACHE_HEADERS,
     });
   }
 
-  if (action === "export-backup") {
-    let candidateDb: SimDatabase;
-    if (body.database === undefined) {
-      candidateDb = createInitialDatabase();
-    } else if (isSimDatabaseShape(body.database)) {
-      candidateDb = body.database;
-    } else {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: "Struktur parameter database tidak valid (harus memuat 5 tabel & metadata).",
-        },
-        { status: 422, headers: NO_CACHE_HEADERS }
-      );
-    }
-    const integrityErrors = validateDatabaseIntegrity(candidateDb);
-    if (integrityErrors.length > 0) {
-      return NextResponse.json(
-        { ok: false, integrityErrors },
-        { status: 422, headers: NO_CACHE_HEADERS }
-      );
-    }
-    const json = serializeBackupJson(candidateDb);
+  const mode = getStorageMode();
+  if (mode !== "supabase") {
     return NextResponse.json(
-      { ok: true, backupJson: json },
-      { status: 200, headers: NO_CACHE_HEADERS }
+      {
+        ok: false,
+        storageMode: "local",
+        error:
+          "Database cloud belum dihubungkan. Penyimpanan sedang berjalan secara lokal di browser.",
+      },
+      { status: 400, headers: NO_CACHE_HEADERS }
     );
   }
 
-  return NextResponse.json(
-    {
-      ok: false,
-      error:
-        "Aksi tidak dikenali. Gunakan 'run-tests', 'validate-backup', atau 'export-backup'.",
-    },
-    { status: 400, headers: NO_CACHE_HEADERS }
-  );
+  const loaded = await loadServerRentalData();
+  if (loaded.error) {
+    return NextResponse.json(
+      { ok: false, storageMode: "supabase", error: loaded.error },
+      { status: 500, headers: NO_CACHE_HEADERS }
+    );
+  }
+
+  const current = loaded.data;
+
+  try {
+    if (action === "save-armada") {
+      const input = body.input as ArmadaInput;
+      if (!input || typeof input !== "object") {
+        return NextResponse.json(
+          { ok: false, error: "Data mobil tidak valid." },
+          { status: 400, headers: NO_CACHE_HEADERS }
+        );
+      }
+      const res = saveArmada(current, input);
+      if (!res.ok) {
+        return NextResponse.json(
+          { ok: false, error: res.error, field: res.field },
+          { status: 422, headers: NO_CACHE_HEADERS }
+        );
+      }
+      await persistArmadaToSupabase(res.data.item);
+      return NextResponse.json(
+        { ok: true, storageMode: "supabase", data: res.data.data },
+        { status: 200, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (action === "toggle-armada") {
+      const armadaId = typeof body.armadaId === "string" ? body.armadaId : "";
+      const kondisi = body.kondisi as ArmadaKondisi;
+      const res = toggleArmadaKondisi(current, armadaId, kondisi);
+      if (!res.ok) {
+        return NextResponse.json(
+          { ok: false, error: res.error },
+          { status: 422, headers: NO_CACHE_HEADERS }
+        );
+      }
+      const updated = res.data.armada.find((a) => a.id === armadaId);
+      if (updated) await persistArmadaToSupabase(updated);
+      return NextResponse.json(
+        { ok: true, storageMode: "supabase", data: res.data },
+        { status: 200, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (action === "delete-armada") {
+      const armadaId = typeof body.armadaId === "string" ? body.armadaId : "";
+      const res = deleteArmada(current, armadaId);
+      if (!res.ok) {
+        return NextResponse.json(
+          { ok: false, error: res.error },
+          { status: 422, headers: NO_CACHE_HEADERS }
+        );
+      }
+      await deleteArmadaFromSupabase(armadaId);
+      return NextResponse.json(
+        { ok: true, storageMode: "supabase", data: res.data },
+        { status: 200, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (action === "import-catalog") {
+      const result = importCatalogArmada(current, carList);
+      const existingIds = new Set(current.armada.map((a) => a.id));
+      const added = result.data.armada.filter((a) => !existingIds.has(a.id));
+      await persistArmadaBatchToSupabase(added);
+      return NextResponse.json(
+        {
+          ok: true,
+          storageMode: "supabase",
+          addedCount: result.addedCount,
+          data: result.data,
+        },
+        { status: 200, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (action === "save-sewa") {
+      const input = body.input as SewaInput;
+      if (!input || typeof input !== "object") {
+        return NextResponse.json(
+          { ok: false, error: "Data sewa tidak valid." },
+          { status: 400, headers: NO_CACHE_HEADERS }
+        );
+      }
+      const res = saveSewa(current, input);
+      if (!res.ok) {
+        return NextResponse.json(
+          { ok: false, error: res.error, field: res.field },
+          { status: 422, headers: NO_CACHE_HEADERS }
+        );
+      }
+      await persistSewaToSupabase(res.data.item);
+      return NextResponse.json(
+        { ok: true, storageMode: "supabase", data: res.data.data },
+        { status: 200, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (action === "update-sewa-status") {
+      const sewaId = typeof body.sewaId === "string" ? body.sewaId : "";
+      const status = body.status as SewaStatus;
+      const res = updateSewaStatus(current, sewaId, status);
+      if (!res.ok) {
+        return NextResponse.json(
+          { ok: false, error: res.error },
+          { status: 422, headers: NO_CACHE_HEADERS }
+        );
+      }
+      const updated = res.data.sewa.find((s) => s.id === sewaId);
+      if (updated) await persistSewaToSupabase(updated);
+      return NextResponse.json(
+        { ok: true, storageMode: "supabase", data: res.data },
+        { status: 200, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (action === "record-payment") {
+      const sewaId = typeof body.sewaId === "string" ? body.sewaId : "";
+      const jumlahBayar = Number(body.jumlahBayar);
+      const res = recordSewaPayment(current, sewaId, jumlahBayar);
+      if (!res.ok) {
+        return NextResponse.json(
+          { ok: false, error: res.error },
+          { status: 422, headers: NO_CACHE_HEADERS }
+        );
+      }
+      const updated = res.data.sewa.find((s) => s.id === sewaId);
+      if (updated) await persistSewaToSupabase(updated);
+      return NextResponse.json(
+        { ok: true, storageMode: "supabase", data: res.data },
+        { status: 200, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (action === "delete-sewa") {
+      const sewaId = typeof body.sewaId === "string" ? body.sewaId : "";
+      const res = deleteSewa(current, sewaId);
+      if (!res.ok) {
+        return NextResponse.json(
+          { ok: false, error: res.error },
+          { status: 422, headers: NO_CACHE_HEADERS }
+        );
+      }
+      await deleteSewaFromSupabase(sewaId);
+      return NextResponse.json(
+        { ok: true, storageMode: "supabase", data: res.data },
+        { status: 200, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (action === "restore-backup") {
+      const backupJson =
+        typeof body.backupJson === "string" ? body.backupJson : "";
+      const parsed = parseBackupJson(backupJson);
+      if (!parsed.ok) {
+        return NextResponse.json(
+          { ok: false, error: parsed.error },
+          { status: 422, headers: NO_CACHE_HEADERS }
+        );
+      }
+      await replaceAllDataInSupabase(parsed.data);
+      return NextResponse.json(
+        { ok: true, storageMode: "supabase", data: parsed.data },
+        { status: 200, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (action === "reset-all") {
+      const empty = createEmptyRentalData();
+      await replaceAllDataInSupabase(empty);
+      return NextResponse.json(
+        { ok: true, storageMode: "supabase", data: empty },
+        { status: 200, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    return NextResponse.json(
+      { ok: false, error: "Aksi tidak dikenali." },
+      { status: 400, headers: NO_CACHE_HEADERS }
+    );
+  } catch (err) {
+    return NextResponse.json(
+      {
+        ok: false,
+        storageMode: "supabase",
+        error:
+          err instanceof Error
+            ? err.message
+            : "Terjadi kesalahan saat menyimpan ke database.",
+      },
+      { status: 500, headers: NO_CACHE_HEADERS }
+    );
+  }
 }

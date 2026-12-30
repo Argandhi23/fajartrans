@@ -39,25 +39,25 @@ export default function SimLoginForm() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F7F8] flex flex-col items-center justify-center px-4 py-12">
-      <div className="w-full max-w-[380px]">
-        <div className="bg-white rounded-xl border border-neutral-200 p-7 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+    <div className="min-h-screen bg-[#F6F7F5] flex flex-col items-center justify-center px-4 py-12">
+      <div className="w-full max-w-[390px]">
+        <div className="bg-white rounded-2xl border border-[#E5E7E3] p-7 shadow-[0_2px_10px_rgba(24,26,23,0.04)]">
           <div className="flex items-center gap-3 mb-6">
-            <div className="relative w-9 h-9 shrink-0">
+            <div className="relative w-10 h-10 shrink-0">
               <Image
                 src="/logo.png"
-                alt="Fajar Trans"
+                alt="Fajar Trans Madiun"
                 fill
                 className="object-contain"
                 priority
               />
             </div>
             <div>
-              <h1 className="text-base font-semibold text-neutral-900 leading-tight">
-                Fajar Trans
+              <h1 className="text-base font-semibold text-[#181A17] leading-tight">
+                Fajar Trans Madiun
               </h1>
-              <p className="text-xs text-neutral-500">
-                Akses internal operasional
+              <p className="text-xs text-[#5C615A] mt-0.5">
+                Masuk ke panel operasional internal
               </p>
             </div>
           </div>
@@ -66,7 +66,7 @@ export default function SimLoginForm() {
             <div>
               <label
                 htmlFor="sim-username"
-                className="block text-xs font-medium text-neutral-700 mb-1.5"
+                className="block text-xs font-medium text-[#373B35] mb-1.5"
               >
                 Username
               </label>
@@ -78,14 +78,14 @@ export default function SimLoginForm() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Masukkan username"
-                className="w-full h-10 rounded-lg border border-neutral-300 bg-white px-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none"
+                className="w-full h-11 rounded-xl border border-[#D6D9D3] bg-white px-3.5 text-sm text-[#181A17] placeholder:text-[#9AA096] focus:border-[#181A17] focus:outline-none"
               />
             </div>
 
             <div>
               <label
                 htmlFor="sim-password"
-                className="block text-xs font-medium text-neutral-700 mb-1.5"
+                className="block text-xs font-medium text-[#373B35] mb-1.5"
               >
                 Kata Sandi
               </label>
@@ -98,7 +98,7 @@ export default function SimLoginForm() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Masukkan kata sandi"
-                  className="w-full h-10 rounded-lg border border-neutral-300 bg-white pl-3 pr-10 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none"
+                  className="w-full h-11 rounded-xl border border-[#D6D9D3] bg-white pl-3.5 pr-11 text-sm text-[#181A17] placeholder:text-[#9AA096] focus:border-[#181A17] focus:outline-none"
                 />
                 <button
                   type="button"
@@ -108,7 +108,7 @@ export default function SimLoginForm() {
                       ? "Sembunyikan kata sandi"
                       : "Tampilkan kata sandi"
                   }
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-700 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#7A8077] hover:text-[#181A17] cursor-pointer"
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4" />
@@ -120,7 +120,7 @@ export default function SimLoginForm() {
             </div>
 
             {error && (
-              <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+              <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
                 {error}
               </div>
             )}
@@ -128,26 +128,25 @@ export default function SimLoginForm() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full h-10 rounded-lg bg-neutral-900 hover:bg-neutral-800 disabled:opacity-60 text-white text-sm font-medium transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full h-11 rounded-xl bg-[#181A17] hover:bg-[#2C2F2A] disabled:opacity-60 text-white text-sm font-medium transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Lock className="w-3.5 h-3.5" />
+              <Lock className="w-4 h-4" />
               {submitting ? "Memeriksa..." : "Masuk"}
             </button>
           </form>
 
-          <p className="mt-5 pt-4 border-t border-neutral-100 text-[11px] text-neutral-500 leading-relaxed">
-            Halaman ini hanya diperuntukkan bagi pengelola dan staf resmi Fajar
-            Trans Madiun.
+          <p className="mt-5 pt-4 border-t border-[#ECEEE9] text-xs text-[#6B7068] leading-relaxed">
+            Hanya untuk pemilik dan staf operasional Fajar Trans Madiun.
           </p>
         </div>
 
-        <div className="mt-4 text-center">
+        <div className="mt-5 text-center">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs text-neutral-500 hover:text-neutral-900 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs text-[#5C615A] hover:text-[#181A17] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Kembali ke beranda Fajar Trans
+            Kembali ke website Fajar Trans
           </Link>
         </div>
       </div>

@@ -13,7 +13,7 @@ export default function PublicChrome({
   const isInternalPanel = pathname === "/sim" || pathname.startsWith("/sim/");
 
   if (isInternalPanel) {
-    return <main className="min-h-screen bg-[#FAFAFA]">{children}</main>;
+    return <main className="min-h-screen bg-[#F6F7F5]">{children}</main>;
   }
 
   return (

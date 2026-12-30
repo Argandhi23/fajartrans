@@ -80,9 +80,11 @@ Website ini dirancang dengan pendekatan antarmuka modern bernuansa **Dark Slate 
 ### 6. 🎨 Custom Favicon & Brand Identity
 - Seluruh ikon tab browser (`favicon.ico`, `icon.png`, `apple-icon.png`) dan metadata OpenGraph menggunakan logo resmi **Fajar Trans Madiun** (bukan ikon bawaan Vercel/Next.js).
 
-### 7. 🔐 Panel Operasional Internal (`/sim`)
-- Panel operasional internal berbasis web pada rute terpisah `/sim` dan API `/api/sim` (tidak ditampilkan pada navigasi publik dan dilengkapi kontrol akses login berbasis cookie sesi `HttpOnly` melalui `/api/sim/auth`).
-- Mendukung pengelolaan master armada, pelanggan, dan layanan, pencatatan reservasi dengan perhitungan tarif otomatis dan ringkasan WhatsApp, filter & rekap transaksi, laporan pendapatan dan utilisasi siap cetak PDF/CSV, peta lokasi titik jemput Madiun–Magetan, pemeriksaan integritas data, serta cadangan/pemulihan JSON & ekspor CSV.
+### 7. 🔐 Panel Operasional Rental Internal (`/sim`)
+- Panel operasional harian khusus pemilik & staf pada rute terpisah `/sim` dengan autentikasi sesi cookie `HttpOnly` (`/api/sim/auth`, tidak ditampilkan di navigasi publik).
+- Dirancang ringkas dan ramah HP/desktop dengan 4 menu utama: **Beranda** (ringkasan harian & tagihan belum lunas), **Sewa** (catat pesanan, deteksi bentrok jadwal otomatis, DP/pelunasan fleksibel, dan kirim Nota WhatsApp), **Armada** (daftar mobil, status Siap/Dipakai/Servis, serta impor cepat opsional dari katalog website), dan **Rekap & Data** (rekap bulanan & per mobil, cetak PDF, ekspor CSV, serta cadangan JSON).
+- **Semua data dimulai dari 0 (nol)** tanpa data simulasi.
+- **Dukungan Database Cloud (Supabase Postgres):** Secara default berjalan menggunakan penyimpanan lokal perangkat jika belum ada konfigurasi database. Untuk sinkronisasi otomatis lintas perangkat (HP admin + laptop pemilik), jalankan skema [`supabase/schema.sql`](./supabase/schema.sql) di Supabase SQL Editor lalu tambahkan environment variable `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` pada pengaturan proyek Vercel.
 - Jalankan pengujian otomatis dengan `npm test`.
 
 ---

@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { SIM_SESSION_COOKIE, verifySessionToken } from "@/lib/sim/auth";
+import { loadServerRentalData } from "@/lib/sim/storage";
 import SimLoginForm from "@/components/sim/SimLoginForm";
 import SimPortalClient from "@/components/sim/SimPortalClient";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Panel Operasional",
+  title: "Operasional Rental",
   description:
-    "Akses terbatas sistem operasional reservasi dan armada Fajar Trans Madiun.",
+    "Panel internal pencatatan sewa dan armada Fajar Trans Madiun.",
   robots: {
     index: false,
     follow: false,
@@ -25,6 +26,8 @@ export default async function SimPage() {
     return <SimLoginForm />;
   }
 
+  const initial = await loadServerRentalData();
+
   return (
     <SimPortalClient
       user={{
@@ -32,6 +35,9 @@ export default async function SimPage() {
         name: session.name,
         role: session.role,
       }}
+      storageMode={initial.storageMode}
+      initialServerData={initial.data}
+      initialServerError={initial.error}
     />
   );
 }
