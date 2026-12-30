@@ -10,6 +10,9 @@ import type {
   CostBreakdown,
   DashboardSummary,
   KnownCustomer,
+  KontrakInput,
+  KontrakItem,
+  KontrakStatus,
   MonthlyRecapRow,
   PaymentBreakdown,
   RecapReport,
@@ -22,11 +25,16 @@ import type {
 } from "./types";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const VALID_KATEGORI: ArmadaKategori[] = ["City Car", "MPV", "Minibus"];
 const VALID_TIPE_SEWA: TipeSewa[] = ["Lepas Kunci", "Dengan Supir"];
 const VALID_KONDISI: ArmadaKondisi[] = ["Siap", "Servis"];
 const VALID_STATUS: SewaStatus[] = ["Booking", "Berjalan", "Selesai", "Batal"];
+const VALID_KONTRAK_STATUS: KontrakStatus[] = ["Aktif", "Selesai", "Batal"];
+
+export const DEFAULT_JAM_BERANGKAT = "08:00";
+export const DEFAULT_JAM_PULANG = "08:00";
 
 const BULAN_NAMA: Record<string, string> = {
   "01": "Januari",
@@ -64,6 +72,7 @@ export function createEmptyRentalData(nowIso?: string): RentalData {
     updatedAt: nowIso ?? new Date().toISOString(),
     armada: [],
     sewa: [],
+    kontrak: [],
   };
 }
 
@@ -73,6 +82,7 @@ export function cloneRentalData(data: RentalData): RentalData {
     updatedAt: data.updatedAt,
     armada: data.armada.map((a) => ({ ...a })),
     sewa: data.sewa.map((s) => ({ ...s })),
+    kontrak: (data.kontrak ?? []).map((k) => ({ ...k })),
   };
 }
 
@@ -84,7 +94,8 @@ export function getTodayWib(now: Date = new Date()): string {
     day: "2-digit",
   });
   const parts = formatter.formatToParts(now);
-  const y = parts.find((p) => p.type === "year")?.value ?? String(now.getUTCFullYear());
+  const y =
+    parts.find((p) => p.type === "year")?.value ?? String(now.getUTCFullYear());
   const m =
     parts.find((p) => p.type === "month")?.value ??
     String(now.getUTCMonth() + 1).padStart(2, "0");
@@ -103,6 +114,18 @@ export function isValidIsoDate(value: string): boolean {
     dt.getUTCMonth() === m - 1 &&
     dt.getUTCDate() === d
   );
+}
+
+export function isValidTimeHm(value: string): boolean {
+  return TIME_HM_RE.test(value);
+}
+
+export function normalizeTimeHm(
+  value: string | undefined,
+  fallback: string = DEFAULT_JAM_BERANGKAT
+): string {
+  const trimmed = (value ?? "").trim().slice(0, 5);
+  return isValidTimeHm(trimmed) ? trimmed : fallback;
 }
 
 export function parseIsoDateUtc(value: string): number {
@@ -128,6 +151,17 @@ export function addDaysToIsoDate(startIso: string, days: number): string {
   return `${y}-${m}-${d}`;
 }
 
+export function addMonthsToIsoDate(startIso: string, months: number): string {
+  if (!isValidIsoDate(startIso) || !Number.isFinite(months)) return startIso;
+  const [y, m, d] = startIso.split("-").map(Number);
+  const targetMonthIndex = m - 1 + Math.round(months);
+  const targetYear = y + Math.floor(targetMonthIndex / 12);
+  const normMonth = ((targetMonthIndex % 12) + 12) % 12;
+  const lastDay = new Date(Date.UTC(targetYear, normMonth + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(d, lastDay);
+  return `${targetYear}-${String(normMonth + 1).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`;
+}
+
 export function formatRupiah(amount: number): string {
   const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
   return new Intl.NumberFormat("id-ID", {
@@ -150,6 +184,28 @@ export function formatBulanId(yyyyMm: string): string {
   return `${BULAN_NAMA[m]} ${y}`;
 }
 
+export function calculateRentalDurationDays(
+  tanggalMulai: string,
+  jamMulai: string,
+  tanggalSelesai: string,
+  jamSelesai: string
+): number {
+  if (
+    !isValidIsoDate(tanggalMulai) ||
+    !isValidIsoDate(tanggalSelesai) ||
+    !isValidTimeHm(jamMulai) ||
+    !isValidTimeHm(jamSelesai)
+  ) {
+    return Number.NaN;
+  }
+  const dayDiff = calculateDaysBetween(tanggalMulai, tanggalSelesai);
+  if (dayDiff < 0) return Number.NaN;
+  if (dayDiff === 0) {
+    return jamSelesai > jamMulai ? 1 : Number.NaN;
+  }
+  return dayDiff;
+}
+
 export function calculateRentalCost(input: {
   tarifHarian: number;
   durasiHari: number;
@@ -159,7 +215,10 @@ export function calculateRentalCost(input: {
   const tarifHarian = Math.max(0, Math.round(Number(input.tarifHarian) || 0));
   const durasiHari = Math.max(1, Math.round(Number(input.durasiHari) || 1));
   const biayaArmada = tarifHarian * durasiHari;
-  const biayaTambahan = Math.max(0, Math.round(Number(input.biayaTambahan) || 0));
+  const biayaTambahan = Math.max(
+    0,
+    Math.round(Number(input.biayaTambahan) || 0)
+  );
   const subtotal = biayaArmada + biayaTambahan;
   const diskonNominal = Math.min(
     subtotal,
@@ -178,13 +237,13 @@ export function calculateRentalCost(input: {
   };
 }
 
-export function getPaymentBreakdown(sewa: {
+export function getPaymentBreakdown(item: {
   totalBiaya: number;
   jumlahBayar: number;
-  status: SewaStatus;
+  status: string;
 }): PaymentBreakdown {
-  const totalBiaya = Math.max(0, Math.round(sewa.totalBiaya || 0));
-  if (sewa.status === "Batal") {
+  const totalBiaya = Math.max(0, Math.round(item.totalBiaya || 0));
+  if (item.status === "Batal") {
     return {
       status: "Batal",
       totalBiaya,
@@ -194,7 +253,7 @@ export function getPaymentBreakdown(sewa: {
   }
   const uangMasuk = Math.min(
     totalBiaya,
-    Math.max(0, Math.round(sewa.jumlahBayar || 0))
+    Math.max(0, Math.round(item.jumlahBayar || 0))
   );
   const sisaTagihan = Math.max(0, totalBiaya - uangMasuk);
 
@@ -205,6 +264,18 @@ export function getPaymentBreakdown(sewa: {
     return { status: "DP", totalBiaya, uangMasuk, sisaTagihan };
   }
   return { status: "Belum Bayar", totalBiaya, uangMasuk: 0, sisaTagihan };
+}
+
+export function getKontrakPaymentBreakdown(kontrak: {
+  totalNilai: number;
+  jumlahBayar: number;
+  status: KontrakStatus;
+}): PaymentBreakdown {
+  return getPaymentBreakdown({
+    totalBiaya: kontrak.totalNilai,
+    jumlahBayar: kontrak.jumlahBayar,
+    status: kontrak.status,
+  });
 }
 
 export function normalizeWhatsAppNumber(raw: string): string {
@@ -224,6 +295,8 @@ export function buildWhatsAppReceiptText(
   const mobilNama = armada?.nama ?? "Armada Fajar Trans";
   const platText = armada?.platNomor ? ` (${armada.platNomor})` : "";
   const biayaArmada = sewa.tarifHarian * sewa.durasiHari;
+  const jamMulai = normalizeTimeHm(sewa.jamMulai, DEFAULT_JAM_BERANGKAT);
+  const jamSelesai = normalizeTimeHm(sewa.jamSelesai, DEFAULT_JAM_PULANG);
 
   const lines: string[] = [
     "*NOTA SEWA — FAJAR TRANS MADIUN*",
@@ -231,7 +304,8 @@ export function buildWhatsAppReceiptText(
     `Penyewa: ${sewa.namaPenyewa}`,
     `Mobil: ${mobilNama}${platText}`,
     `Paket: ${sewa.tipeSewa}`,
-    `Jadwal: ${formatTanggalId(sewa.tanggalMulai)} s.d. ${formatTanggalId(sewa.tanggalSelesai)} (${sewa.durasiHari} hari)`,
+    `Berangkat: ${formatTanggalId(sewa.tanggalMulai)}, ${jamMulai} WIB`,
+    `Pulang: ${formatTanggalId(sewa.tanggalSelesai)}, ${jamSelesai} WIB (${sewa.durasiHari} hari)`,
   ];
 
   if (sewa.tujuan) {
@@ -275,6 +349,50 @@ export function buildWhatsAppReceiptText(
   return lines.join("\n");
 }
 
+export function buildKontrakWhatsAppText(
+  kontrak: KontrakItem,
+  armada?: ArmadaItem | null
+): string {
+  const pay = getKontrakPaymentBreakdown(kontrak);
+  const mobilNama = armada?.nama ?? "Armada Fajar Trans";
+  const platText = armada?.platNomor ? ` (${armada.platNomor})` : "";
+
+  const lines: string[] = [
+    "*NOTA KONTRAK ARMADA — FAJAR TRANS MADIUN*",
+    `Kode: ${kontrak.id}`,
+    `Pihak Kontrak: ${kontrak.namaPihak}`,
+  ];
+  if (kontrak.picNama) {
+    lines.push(`PIC: ${kontrak.picNama}`);
+  }
+  lines.push(`Unit: ${mobilNama}${platText}`);
+  lines.push(
+    `Periode: ${formatTanggalId(kontrak.tanggalMulai)} s.d. ${formatTanggalId(kontrak.tanggalSelesai)} (${kontrak.durasiBulan} bulan)`
+  );
+  lines.push("");
+  lines.push("Rincian Kontrak:");
+  lines.push(
+    `- ${kontrak.durasiBulan} bulan x ${formatRupiah(kontrak.tarifBulanan)} = *${formatRupiah(kontrak.totalNilai)}*`
+  );
+  if (kontrak.status === "Batal") {
+    lines.push("- Status: Dibatalkan");
+  } else {
+    lines.push(`- Sudah dibayar: ${formatRupiah(pay.uangMasuk)}`);
+    lines.push(
+      pay.sisaTagihan > 0
+        ? `- *Sisa tagihan: ${formatRupiah(pay.sisaTagihan)}*`
+        : "- *Status: LUNAS*"
+    );
+  }
+  if (kontrak.catatan) {
+    lines.push("");
+    lines.push(`Catatan: ${kontrak.catatan}`);
+  }
+  lines.push("");
+  lines.push("Terima kasih atas kerja samanya bersama Fajar Trans Madiun.");
+  return lines.join("\n");
+}
+
 export function buildWhatsAppUrl(noWa: string, message: string): string {
   const normalized = normalizeWhatsAppNumber(noWa);
   const encoded = encodeURIComponent(message);
@@ -294,7 +412,7 @@ export function generateArmadaId(data: RentalData): string {
 export function generateSewaId(data: RentalData, tanggalMulai?: string): string {
   const refDate =
     tanggalMulai && isValidIsoDate(tanggalMulai) ? tanggalMulai : getTodayWib();
-  const ym = `${refDate.slice(2, 4)}${refDate.slice(5, 7)}`; // YYMM
+  const ym = `${refDate.slice(2, 4)}${refDate.slice(5, 7)}`;
   const pattern = new RegExp(`^SW-${ym}-(\\d+)$`);
   const maxNum = data.sewa.reduce((max, item) => {
     const match = item.id.match(pattern);
@@ -302,6 +420,23 @@ export function generateSewaId(data: RentalData, tanggalMulai?: string): string 
   }, 0);
   return `SW-${ym}-${String(maxNum + 1).padStart(3, "0")}`;
 }
+
+export function generateKontrakId(
+  data: RentalData,
+  tanggalMulai?: string
+): string {
+  const refDate =
+    tanggalMulai && isValidIsoDate(tanggalMulai) ? tanggalMulai : getTodayWib();
+  const ym = `${refDate.slice(2, 4)}${refDate.slice(5, 7)}`;
+  const pattern = new RegExp(`^KTR-${ym}-(\\d+)$`);
+  const maxNum = (data.kontrak ?? []).reduce((max, item) => {
+    const match = item.id.match(pattern);
+    return match ? Math.max(max, parseInt(match[1], 10)) : max;
+  }, 0);
+  return `KTR-${ym}-${String(maxNum + 1).padStart(3, "0")}`;
+}
+
+// === ARMADA CRUD ===
 
 export function saveArmada(
   data: RentalData,
@@ -317,7 +452,11 @@ export function saveArmada(
     return { ok: false, field: "nama", error: "Nama mobil minimal 2 karakter." };
   }
   if (!VALID_KATEGORI.includes(input.kategori)) {
-    return { ok: false, field: "kategori", error: "Kategori mobil tidak valid." };
+    return {
+      ok: false,
+      field: "kategori",
+      error: "Kategori mobil tidak valid.",
+    };
   }
   if (!VALID_TIPE_SEWA.includes(input.tipeDefault)) {
     return {
@@ -411,11 +550,17 @@ export function deleteArmada(
   if (!target) {
     return { ok: false, error: "Mobil tidak ditemukan." };
   }
-  const usedCount = data.sewa.filter((s) => s.armadaId === armadaId).length;
-  if (usedCount > 0) {
+  const sewaCount = data.sewa.filter((s) => s.armadaId === armadaId).length;
+  const kontrakCount = (data.kontrak ?? []).filter(
+    (k) => k.armadaId === armadaId
+  ).length;
+  if (sewaCount > 0 || kontrakCount > 0) {
+    const parts: string[] = [];
+    if (sewaCount > 0) parts.push(`${sewaCount} catatan sewa`);
+    if (kontrakCount > 0) parts.push(`${kontrakCount} catatan kontrak`);
     return {
       ok: false,
-      error: `${target.nama} masih dipakai di ${usedCount} catatan sewa. Hapus catatan sewanya terlebih dahulu atau tandai unit ini sebagai Servis.`,
+      error: `${target.nama} masih dipakai di ${parts.join(" dan ")}. Hapus catatannya terlebih dahulu atau tandai unit ini sebagai Servis.`,
     };
   }
   const next = cloneRentalData(data);
@@ -480,31 +625,58 @@ export function importCatalogArmada(
   return { data: current, addedCount };
 }
 
+// === CEK BENTROK JADWAL (SEWA & KONTRAK) ===
+
 export function findScheduleConflict(
   sewaList: SewaItem[],
   armadaId: string,
   tanggalMulai: string,
   tanggalSelesai: string,
-  excludeId?: string
+  excludeId?: string,
+  jamMulai: string = DEFAULT_JAM_BERANGKAT,
+  jamSelesai: string = DEFAULT_JAM_PULANG
 ): SewaItem | null {
   if (!isValidIsoDate(tanggalMulai) || !isValidIsoDate(tanggalSelesai)) {
     return null;
   }
-  const startMs = parseIsoDateUtc(tanggalMulai);
-  const endMs = parseIsoDateUtc(tanggalSelesai);
+  const normStart = `${tanggalMulai}T${normalizeTimeHm(jamMulai, DEFAULT_JAM_BERANGKAT)}`;
+  const normEnd = `${tanggalSelesai}T${normalizeTimeHm(jamSelesai, DEFAULT_JAM_PULANG)}`;
 
   for (const item of sewaList) {
     if (excludeId && item.id === excludeId) continue;
     if (item.armadaId !== armadaId) continue;
     if (item.status === "Batal" || item.status === "Selesai") continue;
-    const existStart = parseIsoDateUtc(item.tanggalMulai);
-    const existEnd = parseIsoDateUtc(item.tanggalSelesai);
-    if (startMs < existEnd && existStart < endMs) {
+    const existStart = `${item.tanggalMulai}T${normalizeTimeHm(item.jamMulai, DEFAULT_JAM_BERANGKAT)}`;
+    const existEnd = `${item.tanggalSelesai}T${normalizeTimeHm(item.jamSelesai, DEFAULT_JAM_PULANG)}`;
+    if (normStart < existEnd && existStart < normEnd) {
       return item;
     }
   }
   return null;
 }
+
+export function findActiveContractConflict(
+  kontrakList: KontrakItem[],
+  armadaId: string,
+  tanggalMulai: string,
+  tanggalSelesai: string,
+  excludeKontrakId?: string
+): KontrakItem | null {
+  if (!isValidIsoDate(tanggalMulai) || !isValidIsoDate(tanggalSelesai)) {
+    return null;
+  }
+  for (const k of kontrakList ?? []) {
+    if (excludeKontrakId && k.id === excludeKontrakId) continue;
+    if (k.armadaId !== armadaId) continue;
+    if (k.status !== "Aktif") continue;
+    if (tanggalMulai <= k.tanggalSelesai && k.tanggalMulai <= tanggalSelesai) {
+      return k;
+    }
+  }
+  return null;
+}
+
+// === SEWA HARIAN CRUD ===
 
 export function saveSewa(
   data: RentalData,
@@ -535,33 +707,60 @@ export function saveSewa(
     return {
       ok: false,
       field: "tanggalMulai",
-      error: "Tanggal ambil tidak valid.",
+      error: "Tanggal berangkat tidak valid.",
     };
   }
   if (!isValidIsoDate(input.tanggalSelesai)) {
     return {
       ok: false,
       field: "tanggalSelesai",
-      error: "Tanggal kembali tidak valid.",
+      error: "Tanggal pulang tidak valid.",
     };
   }
 
-  const durasiHari = calculateDaysBetween(
+  const jamMulai =
+    input.jamMulai !== undefined
+      ? input.jamMulai.trim().slice(0, 5)
+      : DEFAULT_JAM_BERANGKAT;
+  const jamSelesai =
+    input.jamSelesai !== undefined
+      ? input.jamSelesai.trim().slice(0, 5)
+      : DEFAULT_JAM_PULANG;
+
+  if (!isValidTimeHm(jamMulai)) {
+    return {
+      ok: false,
+      field: "jamMulai",
+      error: "Jam berangkat tidak valid (gunakan format JJ:MM).",
+    };
+  }
+  if (!isValidTimeHm(jamSelesai)) {
+    return {
+      ok: false,
+      field: "jamSelesai",
+      error: "Jam pulang tidak valid (gunakan format JJ:MM).",
+    };
+  }
+
+  const durasiHari = calculateRentalDurationDays(
     input.tanggalMulai,
-    input.tanggalSelesai
+    jamMulai,
+    input.tanggalSelesai,
+    jamSelesai
   );
   if (!Number.isInteger(durasiHari) || durasiHari < 1) {
     return {
       ok: false,
       field: "tanggalSelesai",
-      error: "Tanggal kembali harus minimal 1 hari setelah tanggal ambil.",
+      error: "Waktu pulang harus lebih akhir dari waktu berangkat.",
     };
   }
   if (durasiHari > 90) {
     return {
       ok: false,
       field: "tanggalSelesai",
-      error: "Durasi sewa maksimal 90 hari per catatan.",
+      error:
+        "Durasi sewa harian maksimal 90 hari. Untuk jangka panjang gunakan menu Kontrak.",
     };
   }
   if (!VALID_TIPE_SEWA.includes(input.tipeSewa)) {
@@ -613,20 +812,36 @@ export function saveSewa(
   }
   const jumlahBayar = Math.min(cost.totalBiaya, jumlahBayarRaw);
 
-  // Cek bentrok jadwal hanya untuk pesanan aktif (Booking / Berjalan)
+  // Cek bentrok jadwal untuk pesanan aktif (Booking / Berjalan)
   if (status === "Booking" || status === "Berjalan") {
+    const contractConflict = findActiveContractConflict(
+      data.kontrak ?? [],
+      armada.id,
+      input.tanggalMulai,
+      input.tanggalSelesai
+    );
+    if (contractConflict) {
+      return {
+        ok: false,
+        field: "armadaId",
+        error: `${armada.nama} sedang masuk kontrak (${contractConflict.namaPihak}) sampai ${formatTanggalId(contractConflict.tanggalSelesai)}.`,
+      };
+    }
+
     const conflict = findScheduleConflict(
       data.sewa,
       armada.id,
       input.tanggalMulai,
       input.tanggalSelesai,
-      input.id
+      input.id,
+      jamMulai,
+      jamSelesai
     );
     if (conflict) {
       return {
         ok: false,
         field: "tanggalMulai",
-        error: `${armada.nama} sudah dipesan oleh ${conflict.namaPenyewa} pada ${formatTanggalId(conflict.tanggalMulai)} s.d. ${formatTanggalId(conflict.tanggalSelesai)}.`,
+        error: `${armada.nama} sudah dipesan oleh ${conflict.namaPenyewa} pada ${formatTanggalId(conflict.tanggalMulai)} ${conflict.jamMulai} s.d. ${formatTanggalId(conflict.tanggalSelesai)} ${conflict.jamSelesai}.`,
       };
     }
   }
@@ -644,7 +859,9 @@ export function saveSewa(
       namaPenyewa,
       noWa,
       tanggalMulai: input.tanggalMulai,
+      jamMulai,
       tanggalSelesai: input.tanggalSelesai,
+      jamSelesai,
       durasiHari,
       tipeSewa: input.tipeSewa,
       tarifHarian: cost.tarifHarian,
@@ -673,7 +890,9 @@ export function saveSewa(
     namaPenyewa,
     noWa,
     tanggalMulai: input.tanggalMulai,
+    jamMulai,
     tanggalSelesai: input.tanggalSelesai,
+    jamSelesai,
     durasiHari,
     tipeSewa: input.tipeSewa,
     tarifHarian: cost.tarifHarian,
@@ -746,29 +965,269 @@ export function deleteSewa(
   return { ok: true, data: next };
 }
 
+// === KONTRAK UNIT CRUD ===
+
+export function saveKontrak(
+  data: RentalData,
+  input: KontrakInput,
+  nowIso: string = new Date().toISOString()
+): ValidationResult<{ data: RentalData; item: KontrakItem }> {
+  const namaPihak = (input.namaPihak ?? "").trim();
+  const picNama = (input.picNama ?? "").trim();
+  const noWa = (input.noWa ?? "").trim();
+  const catatan = (input.catatan ?? "").trim();
+  const armada = data.armada.find((a) => a.id === input.armadaId);
+
+  if (namaPihak.length < 2) {
+    return {
+      ok: false,
+      field: "namaPihak",
+      error: "Nama instansi / pihak kontrak minimal 2 karakter.",
+    };
+  }
+  if (!armada) {
+    return {
+      ok: false,
+      field: "armadaId",
+      error: "Pilih unit mobil untuk kontrak terlebih dahulu.",
+    };
+  }
+  if (!isValidIsoDate(input.tanggalMulai)) {
+    return {
+      ok: false,
+      field: "tanggalMulai",
+      error: "Tanggal mulai kontrak tidak valid.",
+    };
+  }
+  if (!isValidIsoDate(input.tanggalSelesai)) {
+    return {
+      ok: false,
+      field: "tanggalSelesai",
+      error: "Tanggal selesai kontrak tidak valid.",
+    };
+  }
+  if (input.tanggalSelesai <= input.tanggalMulai) {
+    return {
+      ok: false,
+      field: "tanggalSelesai",
+      error: "Tanggal selesai kontrak harus setelah tanggal mulai.",
+    };
+  }
+
+  const durasiBulan = Math.round(Number(input.durasiBulan));
+  if (!Number.isInteger(durasiBulan) || durasiBulan < 1 || durasiBulan > 60) {
+    return {
+      ok: false,
+      field: "durasiBulan",
+      error: "Durasi kontrak harus antara 1 sampai 60 bulan.",
+    };
+  }
+
+  const tarifBulanan = Math.round(Number(input.tarifBulanan));
+  if (!Number.isFinite(tarifBulanan) || tarifBulanan <= 0) {
+    return {
+      ok: false,
+      field: "tarifBulanan",
+      error: "Tarif kontrak per bulan harus lebih dari Rp 0.",
+    };
+  }
+
+  const status: KontrakStatus = input.status ?? "Aktif";
+  if (!VALID_KONTRAK_STATUS.includes(status)) {
+    return { ok: false, field: "status", error: "Status kontrak tidak valid." };
+  }
+
+  const totalNilai = durasiBulan * tarifBulanan;
+  const jumlahBayarRaw = Math.round(Number(input.jumlahBayar ?? 0));
+  if (!Number.isFinite(jumlahBayarRaw) || jumlahBayarRaw < 0) {
+    return {
+      ok: false,
+      field: "jumlahBayar",
+      error: "Nominal dibayar tidak boleh negatif.",
+    };
+  }
+  const jumlahBayar = Math.min(totalNilai, jumlahBayarRaw);
+
+  if (status === "Aktif") {
+    const otherContract = findActiveContractConflict(
+      data.kontrak ?? [],
+      armada.id,
+      input.tanggalMulai,
+      input.tanggalSelesai,
+      input.id
+    );
+    if (otherContract) {
+      return {
+        ok: false,
+        field: "armadaId",
+        error: `${armada.nama} sudah terikat kontrak aktif dengan ${otherContract.namaPihak} (${formatTanggalId(otherContract.tanggalMulai)} – ${formatTanggalId(otherContract.tanggalSelesai)}).`,
+      };
+    }
+
+    const activeSewa = data.sewa.find(
+      (s) =>
+        s.armadaId === armada.id &&
+        (s.status === "Booking" || s.status === "Berjalan") &&
+        s.tanggalMulai <= input.tanggalSelesai &&
+        input.tanggalMulai <= s.tanggalSelesai
+    );
+    if (activeSewa) {
+      return {
+        ok: false,
+        field: "armadaId",
+        error: `${armada.nama} masih memiliki sewa harian aktif atas nama ${activeSewa.namaPenyewa} (${formatTanggalId(activeSewa.tanggalMulai)} – ${formatTanggalId(activeSewa.tanggalSelesai)}).`,
+      };
+    }
+  }
+
+  const next = cloneRentalData(data);
+  const existingIdx = input.id
+    ? next.kontrak.findIndex((k) => k.id === input.id)
+    : -1;
+
+  if (existingIdx >= 0) {
+    const existing = next.kontrak[existingIdx];
+    const updated: KontrakItem = {
+      ...existing,
+      armadaId: armada.id,
+      namaPihak,
+      picNama,
+      noWa,
+      tanggalMulai: input.tanggalMulai,
+      tanggalSelesai: input.tanggalSelesai,
+      durasiBulan,
+      tarifBulanan,
+      totalNilai,
+      jumlahBayar,
+      status,
+      catatan,
+      updatedAt: nowIso,
+    };
+    next.kontrak[existingIdx] = updated;
+    next.updatedAt = nowIso;
+    return { ok: true, data: { data: next, item: updated } };
+  }
+
+  const newId =
+    input.id &&
+    input.id.trim() &&
+    !next.kontrak.some((k) => k.id === input.id)
+      ? input.id.trim()
+      : generateKontrakId(next, input.tanggalMulai);
+
+  const created: KontrakItem = {
+    id: newId,
+    armadaId: armada.id,
+    namaPihak,
+    picNama,
+    noWa,
+    tanggalMulai: input.tanggalMulai,
+    tanggalSelesai: input.tanggalSelesai,
+    durasiBulan,
+    tarifBulanan,
+    totalNilai,
+    jumlahBayar,
+    status,
+    catatan,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+  next.kontrak.push(created);
+  next.updatedAt = nowIso;
+  return { ok: true, data: { data: next, item: created } };
+}
+
+export function updateKontrakStatus(
+  data: RentalData,
+  kontrakId: string,
+  status: KontrakStatus,
+  nowIso: string = new Date().toISOString()
+): ValidationResult<RentalData> {
+  const existing = (data.kontrak ?? []).find((k) => k.id === kontrakId);
+  if (!existing) {
+    return { ok: false, error: "Catatan kontrak tidak ditemukan." };
+  }
+  const res = saveKontrak(data, { ...existing, status }, nowIso);
+  if (!res.ok) return res;
+  return { ok: true, data: res.data.data };
+}
+
+export function recordKontrakPayment(
+  data: RentalData,
+  kontrakId: string,
+  jumlahBayarBaru: number,
+  nowIso: string = new Date().toISOString()
+): ValidationResult<RentalData> {
+  const existing = (data.kontrak ?? []).find((k) => k.id === kontrakId);
+  if (!existing) {
+    return { ok: false, error: "Catatan kontrak tidak ditemukan." };
+  }
+  if (existing.status === "Batal") {
+    return {
+      ok: false,
+      error: "Tidak bisa mencatat pembayaran pada kontrak yang dibatalkan.",
+    };
+  }
+  const res = saveKontrak(
+    data,
+    { ...existing, jumlahBayar: jumlahBayarBaru },
+    nowIso
+  );
+  if (!res.ok) return res;
+  return { ok: true, data: res.data.data };
+}
+
+export function deleteKontrak(
+  data: RentalData,
+  kontrakId: string,
+  nowIso: string = new Date().toISOString()
+): ValidationResult<RentalData> {
+  if (!(data.kontrak ?? []).some((k) => k.id === kontrakId)) {
+    return { ok: false, error: "Catatan kontrak tidak ditemukan." };
+  }
+  const next = cloneRentalData(data);
+  next.kontrak = next.kontrak.filter((k) => k.id !== kontrakId);
+  next.updatedAt = nowIso;
+  return { ok: true, data: next };
+}
+
+// === STATUS ARMADA, BERANDA, & REKAP ===
+
 export function getArmadaLiveStatuses(
   data: RentalData,
   todayIso: string = getTodayWib()
 ): ArmadaLiveStatus[] {
+  const kontrakList = data.kontrak ?? [];
   return data.armada.map((armada) => {
-    const related = data.sewa.filter((s) => s.armadaId === armada.id);
-    const valid = related.filter((s) => s.status !== "Batal");
-    const sewaAktif = related.find((s) => s.status === "Berjalan") ?? null;
+    const relatedSewa = data.sewa.filter((s) => s.armadaId === armada.id);
+    const validSewa = relatedSewa.filter((s) => s.status !== "Batal");
+    const relatedKontrak = kontrakList.filter((k) => k.armadaId === armada.id);
+    const validKontrak = relatedKontrak.filter((k) => k.status !== "Batal");
+
+    const sewaAktif = relatedSewa.find((s) => s.status === "Berjalan") ?? null;
+    const kontrakAktif =
+      relatedKontrak.find((k) => k.status === "Aktif") ?? null;
     const bookingTerdekat =
-      related
+      relatedSewa
         .filter((s) => s.status === "Booking" && s.tanggalSelesai >= todayIso)
         .sort((a, b) => a.tanggalMulai.localeCompare(b.tanggalMulai))[0] ?? null;
 
-    let statusTampil: "Siap" | "Dipakai" | "Servis" = "Siap";
+    let statusTampil: "Siap" | "Dipakai" | "Kontrak" | "Servis" = "Siap";
     if (armada.kondisi === "Servis") {
       statusTampil = "Servis";
+    } else if (kontrakAktif) {
+      statusTampil = "Kontrak";
     } else if (sewaAktif) {
       statusTampil = "Dipakai";
     }
 
-    const totalHariSewa = valid.reduce((sum, s) => sum + s.durasiHari, 0);
-    const totalPemasukan = valid.reduce(
+    const totalHariSewa = validSewa.reduce((sum, s) => sum + s.durasiHari, 0);
+    const pemasukanSewa = validSewa.reduce(
       (sum, s) => sum + getPaymentBreakdown(s).uangMasuk,
+      0
+    );
+    const pemasukanKontrak = validKontrak.reduce(
+      (sum, k) => sum + getKontrakPaymentBreakdown(k).uangMasuk,
       0
     );
 
@@ -776,10 +1235,11 @@ export function getArmadaLiveStatuses(
       armada,
       statusTampil,
       sewaAktif,
+      kontrakAktif,
       bookingTerdekat,
-      jumlahTrip: valid.length,
+      jumlahTrip: validSewa.length,
       totalHariSewa,
-      totalPemasukan,
+      totalPemasukan: pemasukanSewa + pemasukanKontrak,
     };
   });
 }
@@ -793,6 +1253,9 @@ export function buildDashboardSummary(
   const liveArmada = getArmadaLiveStatuses(data, todayIso);
 
   const sedangJalan = data.sewa.filter((s) => s.status === "Berjalan").length;
+  const unitKontrak = (data.kontrak ?? []).filter(
+    (k) => k.status === "Aktif"
+  ).length;
   const armadaSiap = liveArmada.filter((a) => a.statusTampil === "Siap").length;
   const armadaServis = liveArmada.filter(
     (a) => a.statusTampil === "Servis"
@@ -832,6 +1295,22 @@ export function buildDashboardSummary(
 
   tagihanAktif.sort((a, b) => a.tanggalMulai.localeCompare(b.tanggalMulai));
 
+  const kontrakAktifList = (data.kontrak ?? [])
+    .filter((k) => k.status === "Aktif")
+    .map((k) => {
+      const arm = armadaMap.get(k.armadaId);
+      const pay = getKontrakPaymentBreakdown(k);
+      const sisaHari = calculateDaysBetween(todayIso, k.tanggalSelesai);
+      return {
+        ...k,
+        namaArmada: arm?.nama ?? "Armada",
+        platNomor: arm?.platNomor ?? "",
+        sisaTagihan: pay.sisaTagihan,
+        sisaHari: Number.isFinite(sisaHari) ? sisaHari : 0,
+      };
+    })
+    .sort((a, b) => a.tanggalSelesai.localeCompare(b.tanggalSelesai));
+
   const nextWeekIso = addDaysToIsoDate(todayIso, 7);
   const jadwalTerdekat = data.sewa
     .filter(
@@ -844,7 +1323,10 @@ export function buildDashboardSummary(
     .sort((a, b) => {
       if (a.status === "Berjalan" && b.status !== "Berjalan") return -1;
       if (b.status === "Berjalan" && a.status !== "Berjalan") return 1;
-      return a.tanggalMulai.localeCompare(b.tanggalMulai);
+      if (a.tanggalMulai !== b.tanggalMulai) {
+        return a.tanggalMulai.localeCompare(b.tanggalMulai);
+      }
+      return a.jamMulai.localeCompare(b.jamMulai);
     })
     .map((s) => {
       const arm = armadaMap.get(s.armadaId);
@@ -857,6 +1339,7 @@ export function buildDashboardSummary(
 
   return {
     sedangJalan,
+    unitKontrak,
     armadaSiap,
     totalArmada: data.armada.length,
     armadaServis,
@@ -867,6 +1350,7 @@ export function buildDashboardSummary(
     sewaBulanIni,
     bulanIniKey,
     jadwalTerdekat,
+    kontrakAktifList,
     tagihanAktif,
   };
 }
@@ -875,20 +1359,31 @@ export function buildRecapReport(
   data: RentalData,
   bulanDipilih: string = "ALL"
 ): RecapReport {
+  const kontrakList = data.kontrak ?? [];
   const monthSet = new Set<string>();
   for (const s of data.sewa) {
     if (isValidIsoDate(s.tanggalMulai)) {
       monthSet.add(s.tanggalMulai.slice(0, 7));
     }
   }
+  for (const k of kontrakList) {
+    if (isValidIsoDate(k.tanggalMulai)) {
+      monthSet.add(k.tanggalMulai.slice(0, 7));
+    }
+  }
   const daftarBulan = Array.from(monthSet)
     .sort((a, b) => b.localeCompare(a))
     .map((key) => ({ key, label: formatBulanId(key) }));
 
-  const filtered =
+  const filteredSewa =
     bulanDipilih === "ALL"
       ? data.sewa
       : data.sewa.filter((s) => s.tanggalMulai.slice(0, 7) === bulanDipilih);
+
+  const filteredKontrak =
+    bulanDipilih === "ALL"
+      ? kontrakList
+      : kontrakList.filter((k) => k.tanggalMulai.slice(0, 7) === bulanDipilih);
 
   let totalSewa = 0;
   let totalBatal = 0;
@@ -899,7 +1394,7 @@ export function buildRecapReport(
 
   const monthMap = new Map<string, MonthlyRecapRow>();
 
-  for (const s of filtered) {
+  for (const s of filteredSewa) {
     const key = s.tanggalMulai.slice(0, 7);
     const cur = monthMap.get(key) ?? {
       bulanKey: key,
@@ -932,32 +1427,61 @@ export function buildRecapReport(
     monthMap.set(key, cur);
   }
 
+  let kontrakAktifCount = 0;
+  let kontrakTotalNilai = 0;
+  let kontrakUangMasuk = 0;
+  let kontrakSisaTagihan = 0;
+
+  for (const k of filteredKontrak) {
+    if (k.status === "Batal") continue;
+    if (k.status === "Aktif") kontrakAktifCount += 1;
+    const pay = getKontrakPaymentBreakdown(k);
+    kontrakTotalNilai += pay.totalBiaya;
+    kontrakUangMasuk += pay.uangMasuk;
+    kontrakSisaTagihan += pay.sisaTagihan;
+  }
+
   const perBulan = Array.from(monthMap.values()).sort((a, b) =>
     b.bulanKey.localeCompare(a.bulanKey)
   );
 
-  const validFiltered = filtered.filter((s) => s.status !== "Batal");
+  const validSewa = filteredSewa.filter((s) => s.status !== "Batal");
+  const validKontrak = filteredKontrak.filter((k) => k.status !== "Batal");
+
   const perArmada: ArmadaRecapRow[] = data.armada
     .map((arm) => {
-      const rows = validFiltered.filter((s) => s.armadaId === arm.id);
-      const days = rows.reduce((sum, r) => sum + r.durasiHari, 0);
-      const billed = rows.reduce((sum, r) => sum + r.totalBiaya, 0);
-      const paid = rows.reduce(
-        (sum, r) => sum + getPaymentBreakdown(r).uangMasuk,
-        0
-      );
+      const sewaRows = validSewa.filter((s) => s.armadaId === arm.id);
+      const kontrakRows = validKontrak.filter((k) => k.armadaId === arm.id);
+      const days = sewaRows.reduce((sum, r) => sum + r.durasiHari, 0);
+      const billed =
+        sewaRows.reduce((sum, r) => sum + r.totalBiaya, 0) +
+        kontrakRows.reduce((sum, k) => sum + k.totalNilai, 0);
+      const paid =
+        sewaRows.reduce(
+          (sum, r) => sum + getPaymentBreakdown(r).uangMasuk,
+          0
+        ) +
+        kontrakRows.reduce(
+          (sum, k) => sum + getKontrakPaymentBreakdown(k).uangMasuk,
+          0
+        );
       return {
         armadaId: arm.id,
         namaArmada: arm.nama,
         platNomor: arm.platNomor,
         kategori: arm.kategori,
-        jumlahTrip: rows.length,
+        jumlahTrip: sewaRows.length,
         totalHari: days,
+        jumlahKontrak: kontrakRows.length,
         totalTagihan: billed,
         uangMasuk: paid,
       };
     })
-    .sort((a, b) => b.uangMasuk - a.uangMasuk || b.jumlahTrip - a.jumlahTrip);
+    .sort(
+      (a, b) =>
+        b.uangMasuk - a.uangMasuk ||
+        b.jumlahTrip + b.jumlahKontrak - (a.jumlahTrip + a.jumlahKontrak)
+    );
 
   return {
     bulanDipilih,
@@ -969,6 +1493,12 @@ export function buildRecapReport(
     totalTagihan,
     uangMasuk,
     sisaTagihan,
+    kontrakAktifCount,
+    kontrakTotalNilai,
+    kontrakUangMasuk,
+    kontrakSisaTagihan,
+    gabunganUangMasuk: uangMasuk + kontrakUangMasuk,
+    gabunganSisaTagihan: sisaTagihan + kontrakSisaTagihan,
     perBulan,
     perArmada,
     daftarBulan,
@@ -1022,6 +1552,9 @@ export function validateRentalData(value: unknown): ValidationResult<RentalData>
   if (!Array.isArray(value.armada) || !Array.isArray(value.sewa)) {
     return { ok: false, error: "Data harus memuat daftar armada dan sewa." };
   }
+  if (value.kontrak !== undefined && !Array.isArray(value.kontrak)) {
+    return { ok: false, error: "Format daftar kontrak tidak valid." };
+  }
 
   let rebuilt = createEmptyRentalData(
     typeof value.updatedAt === "string" ? value.updatedAt : undefined
@@ -1062,6 +1595,50 @@ export function validateRentalData(value: unknown): ValidationResult<RentalData>
     rebuilt = res.data.data;
   }
 
+  const kontrakRows = Array.isArray(value.kontrak) ? value.kontrak : [];
+  const seenKontrak = new Set<string>();
+  for (let i = 0; i < kontrakRows.length; i += 1) {
+    const row = kontrakRows[i];
+    if (!isPlainObject(row)) {
+      return { ok: false, error: `Data kontrak baris ${i + 1} rusak.` };
+    }
+    const id = typeof row.id === "string" ? row.id.trim() : "";
+    if (!id || seenKontrak.has(id)) {
+      return {
+        ok: false,
+        error: `Kode kontrak baris ${i + 1} kosong atau duplikat.`,
+      };
+    }
+    seenKontrak.add(id);
+
+    const res = saveKontrak(
+      rebuilt,
+      {
+        id,
+        armadaId: String(row.armadaId ?? ""),
+        namaPihak: String(row.namaPihak ?? ""),
+        picNama: String(row.picNama ?? ""),
+        noWa: String(row.noWa ?? ""),
+        tanggalMulai: String(row.tanggalMulai ?? ""),
+        tanggalSelesai: String(row.tanggalSelesai ?? ""),
+        durasiBulan: Number(row.durasiBulan),
+        tarifBulanan: Number(row.tarifBulanan),
+        jumlahBayar: Number(row.jumlahBayar ?? 0),
+        status: row.status as KontrakStatus,
+        catatan: String(row.catatan ?? ""),
+      },
+      typeof row.updatedAt === "string" ? row.updatedAt : rebuilt.updatedAt
+    );
+    if (!res.ok) {
+      return { ok: false, error: `Kontrak '${id}': ${res.error}` };
+    }
+    if (typeof row.createdAt === "string") {
+      const idx = res.data.data.kontrak.findIndex((k) => k.id === id);
+      if (idx >= 0) res.data.data.kontrak[idx].createdAt = row.createdAt;
+    }
+    rebuilt = res.data.data;
+  }
+
   const seenSewa = new Set<string>();
   for (let i = 0; i < value.sewa.length; i += 1) {
     const row = value.sewa[i];
@@ -1085,7 +1662,15 @@ export function validateRentalData(value: unknown): ValidationResult<RentalData>
         namaPenyewa: String(row.namaPenyewa ?? ""),
         noWa: String(row.noWa ?? ""),
         tanggalMulai: String(row.tanggalMulai ?? ""),
+        jamMulai:
+          typeof row.jamMulai === "string"
+            ? row.jamMulai
+            : DEFAULT_JAM_BERANGKAT,
         tanggalSelesai: String(row.tanggalSelesai ?? ""),
+        jamSelesai:
+          typeof row.jamSelesai === "string"
+            ? row.jamSelesai
+            : DEFAULT_JAM_PULANG,
         tipeSewa: row.tipeSewa as TipeSewa,
         tarifHarian: Number(row.tarifHarian),
         biayaTambahan: Number(row.biayaTambahan ?? 0),
@@ -1158,34 +1743,41 @@ function escapeCsvCell(value: unknown): string {
 export function exportSewaToCsv(data: RentalData): string {
   const armadaMap = new Map(data.armada.map((a) => [a.id, a]));
   const headers = [
+    "Jenis",
     "Kode",
     "Status",
-    "Penyewa",
+    "Penyewa / Pihak Kontrak",
     "No WA",
     "Mobil",
     "Plat Nomor",
     "Paket",
-    "Tanggal Ambil",
-    "Tanggal Kembali",
-    "Durasi (Hari)",
+    "Tanggal Berangkat",
+    "Jam Berangkat",
+    "Tanggal Pulang",
+    "Jam Pulang",
+    "Durasi",
     "Total (Rp)",
     "Sudah Dibayar (Rp)",
     "Sisa Tagihan (Rp)",
     "Status Bayar",
-    "Tujuan",
+    "Tujuan / PIC",
     "Catatan",
   ];
 
-  const sorted = [...data.sewa].sort((a, b) =>
+  const sortedSewa = [...data.sewa].sort((a, b) =>
+    b.tanggalMulai.localeCompare(a.tanggalMulai)
+  );
+  const sortedKontrak = [...(data.kontrak ?? [])].sort((a, b) =>
     b.tanggalMulai.localeCompare(a.tanggalMulai)
   );
 
   const lines = [headers.map(escapeCsvCell).join(",")];
-  for (const s of sorted) {
+  for (const s of sortedSewa) {
     const arm = armadaMap.get(s.armadaId);
     const pay = getPaymentBreakdown(s);
     lines.push(
       [
+        "Sewa Harian",
         s.id,
         s.status,
         s.namaPenyewa,
@@ -1194,14 +1786,45 @@ export function exportSewaToCsv(data: RentalData): string {
         arm?.platNomor ?? "",
         s.tipeSewa,
         s.tanggalMulai,
+        s.jamMulai,
         s.tanggalSelesai,
-        s.durasiHari,
+        s.jamSelesai,
+        `${s.durasiHari} hari`,
         s.totalBiaya,
         pay.uangMasuk,
         pay.sisaTagihan,
         pay.status,
         s.tujuan,
         s.catatan,
+      ]
+        .map(escapeCsvCell)
+        .join(",")
+    );
+  }
+  for (const k of sortedKontrak) {
+    const arm = armadaMap.get(k.armadaId);
+    const pay = getKontrakPaymentBreakdown(k);
+    lines.push(
+      [
+        "Kontrak",
+        k.id,
+        k.status,
+        k.namaPihak,
+        k.noWa,
+        arm?.nama ?? "",
+        arm?.platNomor ?? "",
+        "Kontrak Bulanan",
+        k.tanggalMulai,
+        "-",
+        k.tanggalSelesai,
+        "-",
+        `${k.durasiBulan} bulan`,
+        k.totalNilai,
+        pay.uangMasuk,
+        pay.sisaTagihan,
+        pay.status,
+        k.picNama,
+        k.catatan,
       ]
         .map(escapeCsvCell)
         .join(",")

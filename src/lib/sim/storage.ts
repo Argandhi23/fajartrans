@@ -1,6 +1,12 @@
-import { createEmptyRentalData } from "./logic";
+import {
+  createEmptyRentalData,
+  DEFAULT_JAM_BERANGKAT,
+  DEFAULT_JAM_PULANG,
+  normalizeTimeHm,
+} from "./logic";
 import type {
   ArmadaItem,
+  KontrakItem,
   RentalData,
   SewaItem,
   StorageMode,
@@ -29,7 +35,9 @@ interface RentalRow {
   nama_penyewa: string;
   no_wa: string;
   tanggal_mulai: string;
+  jam_mulai: string;
   tanggal_selesai: string;
+  jam_selesai: string;
   durasi_hari: number;
   tipe_sewa: SewaItem["tipeSewa"];
   tarif_harian: number;
@@ -39,6 +47,24 @@ interface RentalRow {
   jumlah_bayar: number;
   status: SewaItem["status"];
   tujuan: string;
+  catatan: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface ContractRow {
+  id: string;
+  armada_id: string;
+  nama_pihak: string;
+  pic_nama: string;
+  no_wa: string;
+  tanggal_mulai: string;
+  tanggal_selesai: string;
+  durasi_bulan: number;
+  tarif_bulanan: number;
+  total_nilai: number;
+  jumlah_bayar: number;
+  status: KontrakItem["status"];
   catatan: string;
   created_at: string;
   updated_at: string;
@@ -96,7 +122,9 @@ function toSewaItem(row: RentalRow): SewaItem {
     namaPenyewa: row.nama_penyewa,
     noWa: row.no_wa ?? "",
     tanggalMulai: String(row.tanggal_mulai).slice(0, 10),
+    jamMulai: normalizeTimeHm(row.jam_mulai, DEFAULT_JAM_BERANGKAT),
     tanggalSelesai: String(row.tanggal_selesai).slice(0, 10),
+    jamSelesai: normalizeTimeHm(row.jam_selesai, DEFAULT_JAM_PULANG),
     durasiHari: Number(row.durasi_hari),
     tipeSewa: row.tipe_sewa,
     tarifHarian: Number(row.tarif_harian),
@@ -119,7 +147,9 @@ function toRentalRow(item: SewaItem): RentalRow {
     nama_penyewa: item.namaPenyewa,
     no_wa: item.noWa,
     tanggal_mulai: item.tanggalMulai,
+    jam_mulai: item.jamMulai,
     tanggal_selesai: item.tanggalSelesai,
+    jam_selesai: item.jamSelesai,
     durasi_hari: item.durasiHari,
     tipe_sewa: item.tipeSewa,
     tarif_harian: item.tarifHarian,
@@ -129,6 +159,46 @@ function toRentalRow(item: SewaItem): RentalRow {
     jumlah_bayar: item.jumlahBayar,
     status: item.status,
     tujuan: item.tujuan,
+    catatan: item.catatan,
+    created_at: item.createdAt,
+    updated_at: item.updatedAt,
+  };
+}
+
+function toKontrakItem(row: ContractRow): KontrakItem {
+  return {
+    id: row.id,
+    armadaId: row.armada_id,
+    namaPihak: row.nama_pihak,
+    picNama: row.pic_nama ?? "",
+    noWa: row.no_wa ?? "",
+    tanggalMulai: String(row.tanggal_mulai).slice(0, 10),
+    tanggalSelesai: String(row.tanggal_selesai).slice(0, 10),
+    durasiBulan: Number(row.durasi_bulan),
+    tarifBulanan: Number(row.tarif_bulanan),
+    totalNilai: Number(row.total_nilai),
+    jumlahBayar: Number(row.jumlah_bayar ?? 0),
+    status: row.status,
+    catatan: row.catatan ?? "",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toContractRow(item: KontrakItem): ContractRow {
+  return {
+    id: item.id,
+    armada_id: item.armadaId,
+    nama_pihak: item.namaPihak,
+    pic_nama: item.picNama,
+    no_wa: item.noWa,
+    tanggal_mulai: item.tanggalMulai,
+    tanggal_selesai: item.tanggalSelesai,
+    durasi_bulan: item.durasiBulan,
+    tarif_bulanan: item.tarifBulanan,
+    total_nilai: item.totalNilai,
+    jumlah_bayar: item.jumlahBayar,
+    status: item.status,
     catatan: item.catatan,
     created_at: item.createdAt,
     updated_at: item.updatedAt,
@@ -184,7 +254,7 @@ export async function loadServerRentalData(): Promise<{
   }
 
   try {
-    const [vehicles, rentals] = await Promise.all([
+    const [vehicles, rentals, contracts] = await Promise.all([
       supabaseFetch<VehicleRow[]>(
         config,
         "sim_vehicles?select=*&order=created_at.asc,id.asc"
@@ -192,6 +262,10 @@ export async function loadServerRentalData(): Promise<{
       supabaseFetch<RentalRow[]>(
         config,
         "sim_rentals?select=*&order=tanggal_mulai.desc,id.desc"
+      ),
+      supabaseFetch<ContractRow[]>(
+        config,
+        "sim_contracts?select=*&order=tanggal_mulai.desc,id.desc"
       ),
     ]);
 
@@ -202,6 +276,7 @@ export async function loadServerRentalData(): Promise<{
         updatedAt: new Date().toISOString(),
         armada: (vehicles ?? []).map(toArmadaItem),
         sewa: (rentals ?? []).map(toSewaItem),
+        kontrak: (contracts ?? []).map(toKontrakItem),
       },
     };
   } catch (err) {
@@ -274,14 +349,43 @@ export async function deleteSewaFromSupabase(id: string): Promise<void> {
   );
 }
 
+export async function persistKontrakToSupabase(
+  item: KontrakItem
+): Promise<void> {
+  const config = getSupabaseConfig();
+  if (!config) return;
+  await supabaseFetch(config, "sim_contracts?on_conflict=id", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify([toContractRow(item)]),
+  });
+}
+
+export async function deleteKontrakFromSupabase(id: string): Promise<void> {
+  const config = getSupabaseConfig();
+  if (!config) return;
+  await supabaseFetch(
+    config,
+    `sim_contracts?id=eq.${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+      headers: { Prefer: "return=minimal" },
+    }
+  );
+}
+
 export async function replaceAllDataInSupabase(
   data: RentalData
 ): Promise<void> {
   const config = getSupabaseConfig();
   if (!config) return;
 
-  // Hapus anak (sim_rentals) terlebih dahulu agar tidak melanggar FK
+  // Hapus anak terlebih dahulu agar tidak melanggar FK
   await supabaseFetch(config, "sim_rentals?id=not.is.null", {
+    method: "DELETE",
+    headers: { Prefer: "return=minimal" },
+  });
+  await supabaseFetch(config, "sim_contracts?id=not.is.null", {
     method: "DELETE",
     headers: { Prefer: "return=minimal" },
   });
@@ -302,6 +406,13 @@ export async function replaceAllDataInSupabase(
       method: "POST",
       headers: { Prefer: "return=minimal" },
       body: JSON.stringify(data.sewa.map(toRentalRow)),
+    });
+  }
+  if ((data.kontrak ?? []).length > 0) {
+    await supabaseFetch(config, "sim_contracts", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify(data.kontrak.map(toContractRow)),
     });
   }
 }

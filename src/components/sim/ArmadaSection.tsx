@@ -69,8 +69,15 @@ export default function ArmadaSection({
 
   const liveList = getArmadaLiveStatuses(data, getTodayWib());
   const readyCount = liveList.filter((x) => x.statusTampil === "Siap").length;
-  const activeCount = liveList.filter((x) => x.statusTampil === "Dipakai").length;
-  const serviceCount = liveList.filter((x) => x.statusTampil === "Servis").length;
+  const activeCount = liveList.filter(
+    (x) => x.statusTampil === "Dipakai"
+  ).length;
+  const kontrakCount = liveList.filter(
+    (x) => x.statusTampil === "Kontrak"
+  ).length;
+  const serviceCount = liveList.filter(
+    (x) => x.statusTampil === "Servis"
+  ).length;
 
   const openAdd = () => {
     setEditingId(undefined);
@@ -116,7 +123,8 @@ export default function ArmadaSection({
           </h1>
           <p className="text-sm text-[#5C615A] mt-0.5">
             {data.armada.length} mobil &middot; {readyCount} siap &middot;{" "}
-            {activeCount} dipakai &middot; {serviceCount} servis
+            {activeCount} dipakai &middot; {kontrakCount} kontrak &middot;{" "}
+            {serviceCount} servis
           </p>
         </div>
 
@@ -152,7 +160,8 @@ export default function ArmadaSection({
           </h2>
           <p className="text-sm text-[#5C615A] mt-1 max-w-md mx-auto">
             Tambahkan mobil satu per satu dengan plat nomor asli, atau isi cepat
-            dari 11 model katalog website Fajar Trans lalu lengkapi plat nomornya nanti.
+            dari 11 model katalog website Fajar Trans lalu lengkapi plat
+            nomornya nanti.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-3">
             <button
@@ -170,19 +179,27 @@ export default function ArmadaSection({
               className="h-10 px-4 rounded-xl border border-[#D6D9D3] bg-white hover:bg-[#F6F7F5] text-sm font-medium text-[#181A17] inline-flex items-center gap-2 disabled:opacity-50 cursor-pointer"
             >
               <Download className="w-4 h-4 text-[#C97A00]" />
-              Impor 11 Mobil dari Katalog Website
+              Impor Katalog (11 Mobil)
             </button>
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {liveList.map((entry) => {
-            const { armada, statusTampil, sewaAktif, bookingTerdekat } = entry;
+            const {
+              armada,
+              statusTampil,
+              sewaAktif,
+              kontrakAktif,
+              bookingTerdekat,
+            } = entry;
             const statusClass =
               statusTampil === "Siap"
                 ? "bg-emerald-50 text-emerald-700"
                 : statusTampil === "Dipakai"
                 ? "bg-sky-50 text-sky-700"
+                : statusTampil === "Kontrak"
+                ? "bg-violet-50 text-violet-700"
                 : "bg-red-50 text-red-700";
 
             return (
@@ -217,21 +234,32 @@ export default function ArmadaSection({
                       </span>
                     </p>
                     <p className="text-xs text-[#6B7068] tabular-nums">
-                      {entry.jumlahTrip} sewa &middot; {entry.totalHariSewa} hari
+                      {entry.jumlahTrip} sewa &middot; {entry.totalHariSewa}{" "}
+                      hari
                     </p>
                   </div>
 
-                  {sewaAktif && (
-                    <div className="rounded-xl bg-sky-50/70 border border-sky-100 px-3 py-2 text-xs text-sky-900">
-                      Dipakai <strong>{sewaAktif.namaPenyewa}</strong> s.d.{" "}
-                      {formatTanggalId(sewaAktif.tanggalSelesai)}
+                  {kontrakAktif && (
+                    <div className="rounded-xl bg-violet-50/70 border border-violet-100 px-3 py-2 text-xs text-violet-900">
+                      Kontrak <strong>{kontrakAktif.namaPihak}</strong> s.d.{" "}
+                      {formatTanggalId(kontrakAktif.tanggalSelesai)}
                     </div>
                   )}
 
-                  {!sewaAktif && bookingTerdekat && (
+                  {!kontrakAktif && sewaAktif && (
+                    <div className="rounded-xl bg-sky-50/70 border border-sky-100 px-3 py-2 text-xs text-sky-900">
+                      Dipakai <strong>{sewaAktif.namaPenyewa}</strong> s.d.{" "}
+                      {formatTanggalId(sewaAktif.tanggalSelesai)} (
+                      {sewaAktif.jamSelesai})
+                    </div>
+                  )}
+
+                  {!kontrakAktif && !sewaAktif && bookingTerdekat && (
                     <div className="rounded-xl bg-amber-50/70 border border-amber-100 px-3 py-2 text-xs text-amber-900">
-                      Booking berikutnya: <strong>{bookingTerdekat.namaPenyewa}</strong>{" "}
-                      ({formatTanggalId(bookingTerdekat.tanggalMulai)})
+                      Booking berikutnya:{" "}
+                      <strong>{bookingTerdekat.namaPenyewa}</strong> (
+                      {formatTanggalId(bookingTerdekat.tanggalMulai)}{" "}
+                      {bookingTerdekat.jamMulai})
                     </div>
                   )}
 
@@ -244,7 +272,11 @@ export default function ArmadaSection({
                 <div className="pt-3 border-t border-[#ECEEE9] flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
-                    disabled={busy || statusTampil === "Dipakai"}
+                    disabled={
+                      busy ||
+                      statusTampil === "Dipakai" ||
+                      statusTampil === "Kontrak"
+                    }
                     onClick={() =>
                       onToggleKondisi(
                         armada.id,
@@ -357,7 +389,10 @@ export default function ArmadaSection({
                     type="text"
                     value={form.platNomor ?? ""}
                     onChange={(e) =>
-                      setForm({ ...form, platNomor: e.target.value.toUpperCase() })
+                      setForm({
+                        ...form,
+                        platNomor: e.target.value.toUpperCase(),
+                      })
                     }
                     placeholder="AE 1234 AB"
                     className={INPUT_CLS}
@@ -438,7 +473,9 @@ export default function ArmadaSection({
                 <input
                   type="text"
                   value={form.catatan ?? ""}
-                  onChange={(e) => setForm({ ...form, catatan: e.target.value })}
+                  onChange={(e) =>
+                    setForm({ ...form, catatan: e.target.value })
+                  }
                   placeholder="Misal: Matic, warna hitam, servis rutin tiap bulan"
                   className={INPUT_CLS}
                 />

@@ -3,29 +3,37 @@ import { carList } from "@/lib/data";
 import {
   createEmptyRentalData,
   deleteArmada,
+  deleteKontrak,
   deleteSewa,
   importCatalogArmada,
   parseBackupJson,
+  recordKontrakPayment,
   recordSewaPayment,
   saveArmada,
+  saveKontrak,
   saveSewa,
   toggleArmadaKondisi,
+  updateKontrakStatus,
   updateSewaStatus,
 } from "@/lib/sim";
 import type {
   ArmadaInput,
   ArmadaKondisi,
+  KontrakInput,
+  KontrakStatus,
   SewaInput,
   SewaStatus,
 } from "@/lib/sim";
 import { SIM_SESSION_COOKIE, verifySessionToken } from "@/lib/sim/auth";
 import {
   deleteArmadaFromSupabase,
+  deleteKontrakFromSupabase,
   deleteSewaFromSupabase,
   getStorageMode,
   loadServerRentalData,
   persistArmadaBatchToSupabase,
   persistArmadaToSupabase,
+  persistKontrakToSupabase,
   persistSewaToSupabase,
   replaceAllDataInSupabase,
 } from "@/lib/sim/storage";
@@ -273,6 +281,83 @@ export async function POST(request: NextRequest) {
         );
       }
       await deleteSewaFromSupabase(sewaId);
+      return NextResponse.json(
+        { ok: true, storageMode: "supabase", data: res.data },
+        { status: 200, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (action === "save-kontrak") {
+      const input = body.input as KontrakInput;
+      if (!input || typeof input !== "object") {
+        return NextResponse.json(
+          { ok: false, error: "Data kontrak tidak valid." },
+          { status: 400, headers: NO_CACHE_HEADERS }
+        );
+      }
+      const res = saveKontrak(current, input);
+      if (!res.ok) {
+        return NextResponse.json(
+          { ok: false, error: res.error, field: res.field },
+          { status: 422, headers: NO_CACHE_HEADERS }
+        );
+      }
+      await persistKontrakToSupabase(res.data.item);
+      return NextResponse.json(
+        { ok: true, storageMode: "supabase", data: res.data.data },
+        { status: 200, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (action === "update-kontrak-status") {
+      const kontrakId =
+        typeof body.kontrakId === "string" ? body.kontrakId : "";
+      const status = body.status as KontrakStatus;
+      const res = updateKontrakStatus(current, kontrakId, status);
+      if (!res.ok) {
+        return NextResponse.json(
+          { ok: false, error: res.error },
+          { status: 422, headers: NO_CACHE_HEADERS }
+        );
+      }
+      const updated = res.data.kontrak.find((k) => k.id === kontrakId);
+      if (updated) await persistKontrakToSupabase(updated);
+      return NextResponse.json(
+        { ok: true, storageMode: "supabase", data: res.data },
+        { status: 200, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (action === "record-kontrak-payment") {
+      const kontrakId =
+        typeof body.kontrakId === "string" ? body.kontrakId : "";
+      const jumlahBayar = Number(body.jumlahBayar);
+      const res = recordKontrakPayment(current, kontrakId, jumlahBayar);
+      if (!res.ok) {
+        return NextResponse.json(
+          { ok: false, error: res.error },
+          { status: 422, headers: NO_CACHE_HEADERS }
+        );
+      }
+      const updated = res.data.kontrak.find((k) => k.id === kontrakId);
+      if (updated) await persistKontrakToSupabase(updated);
+      return NextResponse.json(
+        { ok: true, storageMode: "supabase", data: res.data },
+        { status: 200, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (action === "delete-kontrak") {
+      const kontrakId =
+        typeof body.kontrakId === "string" ? body.kontrakId : "";
+      const res = deleteKontrak(current, kontrakId);
+      if (!res.ok) {
+        return NextResponse.json(
+          { ok: false, error: res.error },
+          { status: 422, headers: NO_CACHE_HEADERS }
+        );
+      }
+      await deleteKontrakFromSupabase(kontrakId);
       return NextResponse.json(
         { ok: true, storageMode: "supabase", data: res.data },
         { status: 200, headers: NO_CACHE_HEADERS }

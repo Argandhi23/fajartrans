@@ -54,11 +54,12 @@ export default function RekapSection({
 
   const report = buildRecapReport(data, selectedMonth);
   const todayIso = getTodayWib();
+  const totalGabunganNilai = report.totalTagihan + report.kontrakTotalNilai;
 
   const handleDownloadCsv = () => {
     const csv = exportSewaToCsv(data);
     downloadFile(
-      `Rekap_Sewa_FajarTrans_${todayIso}.csv`,
+      `Rekap_FajarTrans_${todayIso}.csv`,
       csv,
       "text/csv;charset=utf-8;"
     );
@@ -110,7 +111,8 @@ export default function RekapSection({
             Rekap &amp; Data
           </h1>
           <p className="text-sm text-[#5C615A] mt-0.5">
-            Ringkasan uang masuk, performa mobil, dan cadangan data
+            Ringkasan uang masuk (sewa &amp; kontrak), performa mobil, dan
+            cadangan data
           </p>
         </div>
 
@@ -152,20 +154,23 @@ export default function RekapSection({
       {/* 4 Ringkasan Periode */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="bg-white rounded-2xl border border-[#E5E7E3] p-4">
-          <p className="text-xs text-[#5C615A]">Total Sewa</p>
+          <p className="text-xs text-[#5C615A]">Sewa &amp; Kontrak</p>
           <p className="text-2xl font-semibold text-[#181A17] tabular-nums mt-1.5">
             {report.totalSewa}
           </p>
           <p className="text-xs text-[#6B7068] mt-1">
-            {report.totalHari} hari sewa
+            {report.totalHari} hari
+            {report.kontrakAktifCount > 0
+              ? ` · ${report.kontrakAktifCount} kontrak`
+              : ""}
             {report.totalBatal > 0 ? ` · ${report.totalBatal} batal` : ""}
           </p>
         </div>
 
         <div className="bg-white rounded-2xl border border-[#E5E7E3] p-4">
-          <p className="text-xs text-[#5C615A]">Total Nilai Sewa</p>
+          <p className="text-xs text-[#5C615A]">Total Nilai</p>
           <p className="text-2xl font-semibold text-[#181A17] tabular-nums mt-1.5">
-            {formatRupiah(report.totalTagihan)}
+            {formatRupiah(totalGabunganNilai)}
           </p>
           <p className="text-xs text-[#6B7068] mt-1">{report.labelPeriode}</p>
         </div>
@@ -173,31 +178,35 @@ export default function RekapSection({
         <div className="bg-white rounded-2xl border border-[#E5E7E3] p-4">
           <p className="text-xs text-[#5C615A]">Uang Masuk</p>
           <p className="text-2xl font-semibold text-emerald-700 tabular-nums mt-1.5">
-            {formatRupiah(report.uangMasuk)}
+            {formatRupiah(report.gabunganUangMasuk)}
           </p>
-          <p className="text-xs text-[#6B7068] mt-1">DP &amp; pelunasan diterima</p>
+          <p className="text-xs text-[#6B7068] mt-1">
+            {report.kontrakUangMasuk > 0
+              ? `Harian ${formatRupiah(report.uangMasuk)} · Kontrak ${formatRupiah(report.kontrakUangMasuk)}`
+              : "DP & pelunasan diterima"}
+          </p>
         </div>
 
         <div className="bg-white rounded-2xl border border-[#E5E7E3] p-4">
           <p className="text-xs text-[#5C615A]">Sisa Belum Lunas</p>
           <p className="text-2xl font-semibold text-amber-800 tabular-nums mt-1.5">
-            {formatRupiah(report.sisaTagihan)}
+            {formatRupiah(report.gabunganSisaTagihan)}
           </p>
           <p className="text-xs text-[#6B7068] mt-1">Menunggu pelunasan</p>
         </div>
       </div>
 
-      {/* Rekap per Bulan */}
+      {/* Rekap Sewa Harian per Bulan */}
       <section className="bg-white rounded-2xl border border-[#E5E7E3] overflow-hidden">
         <div className="px-5 py-4 border-b border-[#ECEEE9]">
           <h2 className="text-sm font-semibold text-[#181A17]">
-            Rekap per Bulan
+            Rekap Sewa Harian per Bulan
           </h2>
         </div>
 
         {report.perBulan.length === 0 ? (
           <p className="p-6 text-sm text-[#6B7068]">
-            Belum ada catatan sewa untuk direkap.
+            Belum ada catatan sewa harian untuk direkap.
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -207,8 +216,12 @@ export default function RekapSection({
                   <th className="py-3 px-5 font-medium">Bulan</th>
                   <th className="py-3 pr-4 font-medium text-right">Sewa</th>
                   <th className="py-3 pr-4 font-medium text-right">Hari</th>
-                  <th className="py-3 pr-4 font-medium text-right">Uang Masuk</th>
-                  <th className="py-3 pr-5 font-medium text-right">Belum Lunas</th>
+                  <th className="py-3 pr-4 font-medium text-right">
+                    Uang Masuk
+                  </th>
+                  <th className="py-3 pr-5 font-medium text-right">
+                    Belum Lunas
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#ECEEE9]">
@@ -241,7 +254,7 @@ export default function RekapSection({
       <section className="bg-white rounded-2xl border border-[#E5E7E3] overflow-hidden">
         <div className="px-5 py-4 border-b border-[#ECEEE9]">
           <h2 className="text-sm font-semibold text-[#181A17]">
-            Rekap per Mobil
+            Rekap per Mobil (Sewa &amp; Kontrak)
           </h2>
         </div>
 
@@ -256,8 +269,10 @@ export default function RekapSection({
                 <tr className="border-b border-[#ECEEE9] text-xs text-[#5C615A] bg-[#FAFBF9]">
                   <th className="py-3 px-5 font-medium">Mobil</th>
                   <th className="py-3 pr-4 font-medium text-right">Trip</th>
-                  <th className="py-3 pr-4 font-medium text-right">Hari</th>
-                  <th className="py-3 pr-5 font-medium text-right">Uang Masuk</th>
+                  <th className="py-3 pr-4 font-medium text-right">Kontrak</th>
+                  <th className="py-3 pr-5 font-medium text-right">
+                    Uang Masuk
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#ECEEE9]">
@@ -275,7 +290,7 @@ export default function RekapSection({
                       {row.jumlahTrip}
                     </td>
                     <td className="py-3 pr-4 text-right tabular-nums text-[#373B35]">
-                      {row.totalHari}
+                      {row.jumlahKontrak}
                     </td>
                     <td className="py-3 pr-5 text-right tabular-nums font-medium text-[#181A17]">
                       {formatRupiah(row.uangMasuk)}
@@ -309,7 +324,7 @@ export default function RekapSection({
               </h2>
               <p className="text-xs text-[#5C615A] mt-0.5 leading-relaxed max-w-xl">
                 {storageMode === "supabase"
-                  ? "Semua catatan mobil dan sewa tersimpan di database cloud dan otomatis sinkron di HP maupun laptop."
+                  ? "Semua catatan mobil, sewa, dan kontrak tersimpan di database cloud dan otomatis sinkron di HP maupun laptop."
                   : "Data tersimpan di browser perangkat ini. Simpan cadangan secara berkala, atau hubungkan database Supabase (SUPABASE_URL & SUPABASE_SERVICE_ROLE_KEY) agar data sinkron otomatis di semua HP dan laptop."}
               </p>
             </div>

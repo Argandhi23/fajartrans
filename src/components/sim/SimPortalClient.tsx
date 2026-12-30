@@ -8,19 +8,25 @@ import { carList } from "@/lib/data";
 import {
   createEmptyRentalData,
   deleteArmada,
+  deleteKontrak,
   deleteSewa,
   importCatalogArmada,
   parseBackupJson,
+  recordKontrakPayment,
   recordSewaPayment,
   saveArmada,
+  saveKontrak,
   saveSewa,
   toggleArmadaKondisi,
+  updateKontrakStatus,
   updateSewaStatus,
   validateRentalData,
 } from "@/lib/sim";
 import type {
   ArmadaInput,
   ArmadaKondisi,
+  KontrakInput,
+  KontrakStatus,
   RentalData,
   SewaInput,
   SewaItem,
@@ -29,6 +35,7 @@ import type {
 } from "@/lib/sim";
 import BerandaSection from "./BerandaSection";
 import SewaSection from "./SewaSection";
+import KontrakSection from "./KontrakSection";
 import ArmadaSection from "./ArmadaSection";
 import RekapSection from "./RekapSection";
 import {
@@ -38,12 +45,15 @@ import {
   Car,
   CheckCircle2,
   ExternalLink,
+  FileText,
   Home,
   LogOut,
 } from "lucide-react";
 
 const LOCAL_STORAGE_KEY = "fajartrans-ops-v2";
-const EMPTY_SERVER_SNAPSHOT: RentalData = createEmptyRentalData("1970-01-01T00:00:00.000Z");
+const EMPTY_SERVER_SNAPSHOT: RentalData = createEmptyRentalData(
+  "1970-01-01T00:00:00.000Z"
+);
 
 let localCache: RentalData | null = null;
 const localListeners = new Set<() => void>();
@@ -90,7 +100,7 @@ function writeLocalStore(next: RentalData) {
   }
 }
 
-type TabId = "beranda" | "sewa" | "armada" | "rekap";
+type TabId = "beranda" | "sewa" | "kontrak" | "armada" | "rekap";
 
 interface AuthenticatedUser {
   username: string;
@@ -105,6 +115,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: "beranda", label: "Beranda", icon: Home },
   { id: "sewa", label: "Sewa", icon: CalendarDays },
+  { id: "kontrak", label: "Kontrak", icon: FileText },
   { id: "armada", label: "Armada", icon: Car },
   { id: "rekap", label: "Rekap", icon: BarChart3 },
 ];
@@ -130,7 +141,10 @@ export default function SimPortalClient({
   const [activeTab, setActiveTab] = useState<TabId>("beranda");
   const [openCreateOnMount, setOpenCreateOnMount] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [toast, setToast] = useState<{ type: "ok" | "error"; text: string } | null>(
+  const [toast, setToast] = useState<{
+    type: "ok" | "error";
+    text: string;
+  } | null>(
     initialServerError ? { type: "error", text: initialServerError } : null
   );
   const [loggingOut, setLoggingOut] = useState(false);
@@ -142,7 +156,12 @@ export default function SimPortalClient({
 
   const callCloudApi = async (
     payload: Record<string, unknown>
-  ): Promise<{ ok: boolean; data?: RentalData; addedCount?: number; error?: string }> => {
+  ): Promise<{
+    ok: boolean;
+    data?: RentalData;
+    addedCount?: number;
+    error?: string;
+  }> => {
     setBusy(true);
     try {
       const res = await fetch("/api/sim", {
@@ -347,6 +366,80 @@ export default function SimPortalClient({
     showOk("Catatan sewa dihapus.");
   };
 
+  const handleSaveKontrak = async (
+    input: KontrakInput
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (storageMode === "supabase") {
+      const res = await callCloudApi({ action: "save-kontrak", input });
+      if (res.ok) showOk(`Kontrak ${input.namaPihak} tersimpan.`);
+      return { ok: res.ok, error: res.error };
+    }
+    const res = saveKontrak(data, input);
+    if (!res.ok) return { ok: false, error: res.error };
+    writeLocalStore(res.data.data);
+    showOk(`Kontrak ${res.data.item.namaPihak} tersimpan.`);
+    return { ok: true };
+  };
+
+  const handleUpdateKontrakStatus = async (
+    kontrakId: string,
+    status: KontrakStatus
+  ) => {
+    if (storageMode === "supabase") {
+      const res = await callCloudApi({
+        action: "update-kontrak-status",
+        kontrakId,
+        status,
+      });
+      if (res.ok) showOk(`Status kontrak diperbarui ke ${status}.`);
+      else if (res.error) showErr(res.error);
+      return;
+    }
+    const res = updateKontrakStatus(data, kontrakId, status);
+    if (!res.ok) {
+      showErr(res.error);
+      return;
+    }
+    writeLocalStore(res.data);
+    showOk(`Status kontrak diperbarui ke ${status}.`);
+  };
+
+  const handleRecordKontrakPayment = async (
+    kontrakId: string,
+    jumlahBayarBaru: number
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (storageMode === "supabase") {
+      const res = await callCloudApi({
+        action: "record-kontrak-payment",
+        kontrakId,
+        jumlahBayar: jumlahBayarBaru,
+      });
+      if (res.ok) showOk("Pembayaran kontrak dicatat.");
+      return { ok: res.ok, error: res.error };
+    }
+    const res = recordKontrakPayment(data, kontrakId, jumlahBayarBaru);
+    if (!res.ok) return { ok: false, error: res.error };
+    writeLocalStore(res.data);
+    showOk("Pembayaran kontrak dicatat.");
+    return { ok: true };
+  };
+
+  const handleDeleteKontrak = async (kontrakId: string) => {
+    if (storageMode === "supabase") {
+      const res = await callCloudApi({ action: "delete-kontrak", kontrakId });
+      if (res.ok) showOk("Catatan kontrak dihapus.");
+      else if (res.error) showErr(res.error);
+      return;
+    }
+    const res = deleteKontrak(data, kontrakId);
+    if (!res.ok) {
+      showErr(res.error);
+      return;
+    }
+    writeLocalStore(res.data);
+    showOk("Catatan kontrak dihapus.");
+  };
+
   const handleRestoreBackup = async (
     jsonText: string
   ): Promise<{ ok: boolean; error?: string }> => {
@@ -362,7 +455,7 @@ export default function SimPortalClient({
     if (!parsed.ok) return { ok: false, error: parsed.error };
     writeLocalStore(parsed.data);
     showOk(
-      `Cadangan dipulihkan (${parsed.data.armada.length} mobil, ${parsed.data.sewa.length} sewa).`
+      `Cadangan dipulihkan (${parsed.data.armada.length} mobil, ${parsed.data.sewa.length} sewa, ${parsed.data.kontrak.length} kontrak).`
     );
     return { ok: true };
   };
@@ -429,7 +522,7 @@ export default function SimPortalClient({
         </div>
       </header>
 
-      {/* Sidebar Desktop (4 menu saja) */}
+      {/* Sidebar Desktop (5 menu) */}
       <aside className="no-print hidden md:flex md:flex-col w-56 shrink-0 bg-white border-r border-[#E5E7E3] sticky top-0 h-screen">
         <div className="h-16 px-5 border-b border-[#ECEEE9] flex items-center gap-2.5">
           <div className="relative w-8 h-8 shrink-0">
@@ -482,9 +575,7 @@ export default function SimPortalClient({
             <p className="text-xs font-medium text-[#181A17] truncate">
               {user.name}
             </p>
-            <p className="text-[11px] text-[#6B7068] truncate">
-              {user.role}
-            </p>
+            <p className="text-[11px] text-[#6B7068] truncate">{user.role}</p>
           </div>
           <Link
             href="/"
@@ -562,6 +653,18 @@ export default function SimPortalClient({
             />
           )}
 
+          {activeTab === "kontrak" && (
+            <KontrakSection
+              data={data}
+              busy={busy}
+              onGoToArmada={() => handleSelectTab("armada")}
+              onSaveKontrak={handleSaveKontrak}
+              onUpdateStatus={handleUpdateKontrakStatus}
+              onRecordPayment={handleRecordKontrakPayment}
+              onDeleteKontrak={handleDeleteKontrak}
+            />
+          )}
+
           {activeTab === "armada" && (
             <ArmadaSection
               data={data}
@@ -586,10 +689,10 @@ export default function SimPortalClient({
         </div>
       </div>
 
-      {/* Bottom Navigation Bar Mobile */}
+      {/* Bottom Navigation Bar Mobile (5 menu) */}
       <nav
         aria-label="Navigasi utama"
-        className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E5E7E3] grid grid-cols-4 h-16"
+        className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E5E7E3] grid grid-cols-5 h-16"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;

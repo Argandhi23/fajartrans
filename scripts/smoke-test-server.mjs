@@ -116,6 +116,7 @@ try {
   assert.equal(getJson.storageMode, "local");
   assert.equal(getJson.data.armada.length, 0);
   assert.equal(getJson.data.sewa.length, 0);
+  assert.equal(getJson.data.kontrak.length, 0);
 
   // 8. Backup validation endpoint works for valid & invalid payloads
   const validBackup = JSON.stringify({
@@ -128,6 +129,7 @@ try {
       updatedAt: new Date().toISOString(),
       armada: [],
       sewa: [],
+      kontrak: [],
     },
   });
   const okBak = await fetch(`http://127.0.0.1:${port}/api/sim`, {

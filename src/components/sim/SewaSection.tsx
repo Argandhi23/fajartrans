@@ -5,8 +5,11 @@ import {
   addDaysToIsoDate,
   buildWhatsAppReceiptText,
   buildWhatsAppUrl,
-  calculateDaysBetween,
   calculateRentalCost,
+  calculateRentalDurationDays,
+  DEFAULT_JAM_BERANGKAT,
+  DEFAULT_JAM_PULANG,
+  findActiveContractConflict,
   findScheduleConflict,
   formatRupiah,
   formatTanggalId,
@@ -65,14 +68,23 @@ const INPUT_CLS =
 
 function buildDefaultForm(data: RentalData): SewaInput {
   const today = getTodayWib();
+  const activeContractIds = new Set(
+    (data.kontrak ?? [])
+      .filter((k) => k.status === "Aktif")
+      .map((k) => k.armadaId)
+  );
   const firstReady =
-    data.armada.find((a) => a.kondisi === "Siap") ?? data.armada[0];
+    data.armada.find(
+      (a) => a.kondisi === "Siap" && !activeContractIds.has(a.id)
+    ) ?? data.armada[0];
   return {
     armadaId: firstReady?.id ?? "",
     namaPenyewa: "",
     noWa: "",
     tanggalMulai: today,
+    jamMulai: DEFAULT_JAM_BERANGKAT,
     tanggalSelesai: addDaysToIsoDate(today, 1),
+    jamSelesai: DEFAULT_JAM_PULANG,
     tipeSewa: firstReady?.tipeDefault ?? "Lepas Kunci",
     tarifHarian: firstReady?.tarifHarian ?? 0,
     biayaTambahan: 0,
@@ -97,29 +109,35 @@ export default function SewaSection({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKey>("SEMUA");
 
-  // Modal state
-  const [formOpen, setFormOpen] = useState(
-    () => Boolean(initialOpenCreate && data.armada.length > 0)
+  const [formOpen, setFormOpen] = useState(() =>
+    Boolean(initialOpenCreate && data.armada.length > 0)
   );
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [form, setForm] = useState<SewaInput>(() => buildDefaultForm(data));
   const [formError, setFormError] = useState("");
 
-  // Modal bayar
   const [payModalItem, setPayModalItem] = useState<SewaItem | null>(null);
   const [payAddAmount, setPayAddAmount] = useState<number>(0);
   const [payError, setPayError] = useState("");
 
-  // Modal Nota WA
   const [waModalItem, setWaModalItem] = useState<SewaItem | null>(null);
   const [copiedWa, setCopiedWa] = useState(false);
 
-  // Confirm delete inline
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const armadaMap = useMemo(
     () => new Map(data.armada.map((a) => [a.id, a])),
     [data.armada]
+  );
+
+  const activeContractIds = useMemo(
+    () =>
+      new Set(
+        (data.kontrak ?? [])
+          .filter((k) => k.status === "Aktif")
+          .map((k) => k.armadaId)
+      ),
+    [data.kontrak]
   );
 
   const knownCustomers = useMemo(
@@ -133,6 +151,9 @@ export default function SewaSection({
       .sort((a, b) => {
         if (a.tanggalMulai !== b.tanggalMulai) {
           return b.tanggalMulai.localeCompare(a.tanggalMulai);
+        }
+        if (a.jamMulai !== b.jamMulai) {
+          return b.jamMulai.localeCompare(a.jamMulai);
         }
         return b.id.localeCompare(a.id);
       })
@@ -205,7 +226,9 @@ export default function SewaSection({
       namaPenyewa: item.namaPenyewa,
       noWa: item.noWa,
       tanggalMulai: item.tanggalMulai,
+      jamMulai: item.jamMulai || DEFAULT_JAM_BERANGKAT,
       tanggalSelesai: item.tanggalSelesai,
+      jamSelesai: item.jamSelesai || DEFAULT_JAM_PULANG,
       tipeSewa: item.tipeSewa,
       tarifHarian: item.tarifHarian,
       biayaTambahan: item.biayaTambahan,
@@ -220,9 +243,17 @@ export default function SewaSection({
   };
 
   const selectedArmada = armadaMap.get(form.armadaId);
-  const rawDurasi = calculateDaysBetween(form.tanggalMulai, form.tanggalSelesai);
+  const jamMulaiVal = form.jamMulai || DEFAULT_JAM_BERANGKAT;
+  const jamSelesaiVal = form.jamSelesai || DEFAULT_JAM_PULANG;
+  const rawDurasi = calculateRentalDurationDays(
+    form.tanggalMulai,
+    jamMulaiVal,
+    form.tanggalSelesai,
+    jamSelesaiVal
+  );
   const durasiValid = Number.isInteger(rawDurasi) && rawDurasi >= 1;
   const durasiHari = durasiValid ? rawDurasi : 1;
+  const isSameDay = form.tanggalMulai === form.tanggalSelesai;
 
   const liveCost = calculateRentalCost({
     tarifHarian: form.tarifHarian || selectedArmada?.tarifHarian || 0,
@@ -231,18 +262,37 @@ export default function SewaSection({
     diskonNominal: form.diskonNominal,
   });
 
-  const liveConflict =
-    form.armadaId &&
-    durasiValid &&
-    (form.status === "Booking" || form.status === "Berjalan" || !form.status)
-      ? findScheduleConflict(
-          data.sewa,
-          form.armadaId,
-          form.tanggalMulai,
-          form.tanggalSelesai,
-          editingId
-        )
-      : null;
+  const liveConflictText = (() => {
+    if (
+      !form.armadaId ||
+      !durasiValid ||
+      (form.status && form.status !== "Booking" && form.status !== "Berjalan")
+    ) {
+      return null;
+    }
+    const contractConflict = findActiveContractConflict(
+      data.kontrak ?? [],
+      form.armadaId,
+      form.tanggalMulai,
+      form.tanggalSelesai
+    );
+    if (contractConflict) {
+      return `Unit sedang masuk kontrak (${contractConflict.namaPihak}) s.d. ${formatTanggalId(contractConflict.tanggalSelesai)}.`;
+    }
+    const sewaConflict = findScheduleConflict(
+      data.sewa,
+      form.armadaId,
+      form.tanggalMulai,
+      form.tanggalSelesai,
+      editingId,
+      jamMulaiVal,
+      jamSelesaiVal
+    );
+    if (sewaConflict) {
+      return `Jadwal bentrok dengan pesanan ${sewaConflict.namaPenyewa} (${formatTanggalId(sewaConflict.tanggalMulai)} ${sewaConflict.jamMulai} – ${formatTanggalId(sewaConflict.tanggalSelesai)} ${sewaConflict.jamSelesai}).`;
+    }
+    return null;
+  })();
 
   const handleSelectArmada = (armadaId: string) => {
     const arm = armadaMap.get(armadaId);
@@ -318,8 +368,8 @@ export default function SewaSection({
             Catatan Sewa
           </h1>
           <p className="text-sm text-[#5C615A] mt-0.5">
-            {data.sewa.length} total pesanan &middot; {counts.berjalan} sedang jalan
-            &middot; {counts.belumLunas} belum lunas
+            {data.sewa.length} total pesanan &middot; {counts.berjalan} sedang
+            jalan &middot; {counts.belumLunas} belum lunas
           </p>
         </div>
 
@@ -445,7 +495,6 @@ export default function SewaSection({
                 key={item.id}
                 className="bg-white rounded-2xl border border-[#E5E7E3] p-4 sm:p-5 space-y-3.5"
               >
-                {/* Baris atas: penyewa + status + total */}
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center flex-wrap gap-2">
@@ -488,12 +537,16 @@ export default function SewaSection({
                   </div>
                 </div>
 
-                {/* Info tanggal & tujuan */}
+                {/* Info jadwal berangkat & pulang + tujuan */}
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#373B35]">
                   <span>
-                    <strong>Jadwal:</strong> {formatTanggalId(item.tanggalMulai)}{" "}
-                    – {formatTanggalId(item.tanggalSelesai)} ({item.durasiHari}{" "}
-                    hari)
+                    <strong>Berangkat:</strong>{" "}
+                    {formatTanggalId(item.tanggalMulai)}, {item.jamMulai} WIB
+                  </span>
+                  <span>
+                    <strong>Pulang:</strong>{" "}
+                    {formatTanggalId(item.tanggalSelesai)}, {item.jamSelesai} WIB
+                    ({item.durasiHari} hari)
                   </span>
                   {item.tujuan && (
                     <span>
@@ -656,7 +709,10 @@ export default function SewaSection({
                   />
                   <datalist id="penyewa-sebelumnya">
                     {knownCustomers.map((c) => (
-                      <option key={`${c.namaPenyewa}-${c.noWa}`} value={c.namaPenyewa} />
+                      <option
+                        key={`${c.namaPenyewa}-${c.noWa}`}
+                        value={c.namaPenyewa}
+                      />
                     ))}
                   </datalist>
                 </div>
@@ -692,6 +748,7 @@ export default function SewaSection({
                         {a.nama}
                         {a.platNomor ? ` (${a.platNomor})` : ""} —{" "}
                         {formatRupiah(a.tarifHarian)}
+                        {activeContractIds.has(a.id) ? " [Kontrak]" : ""}
                         {a.kondisi === "Servis" ? " [Servis]" : ""}
                       </option>
                     ))}
@@ -703,20 +760,22 @@ export default function SewaSection({
                     Paket Sewa
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
-                    {(["Lepas Kunci", "Dengan Supir"] as TipeSewa[]).map((tipe) => (
-                      <button
-                        key={tipe}
-                        type="button"
-                        onClick={() => setForm({ ...form, tipeSewa: tipe })}
-                        className={`h-10 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
-                          form.tipeSewa === tipe
-                            ? "bg-[#181A17] text-white border-[#181A17]"
-                            : "bg-white text-[#5C615A] border-[#D6D9D3] hover:text-[#181A17]"
-                        }`}
-                      >
-                        {tipe}
-                      </button>
-                    ))}
+                    {(["Lepas Kunci", "Dengan Supir"] as TipeSewa[]).map(
+                      (tipe) => (
+                        <button
+                          key={tipe}
+                          type="button"
+                          onClick={() => setForm({ ...form, tipeSewa: tipe })}
+                          className={`h-10 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
+                            form.tipeSewa === tipe
+                              ? "bg-[#181A17] text-white border-[#181A17]"
+                              : "bg-white text-[#5C615A] border-[#D6D9D3] hover:text-[#181A17]"
+                          }`}
+                        >
+                          {tipe}
+                        </button>
+                      )
+                    )}
                   </div>
                 </div>
               </div>
@@ -724,16 +783,17 @@ export default function SewaSection({
               {selectedArmada?.kondisi === "Servis" && (
                 <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2 text-xs text-amber-900">
                   Catatan: {selectedArmada.nama} saat ini ditandai{" "}
-                  <strong>Servis</strong>. Pastikan unit sudah siap pada tanggal ambil.
+                  <strong>Servis</strong>. Pastikan unit sudah siap pada jadwal
+                  berangkat.
                 </div>
               )}
 
-              {/* Tanggal Ambil & Kembali + Durasi Cepat */}
-              <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-3">
+              {/* Jadwal: Tanggal & Jam Berangkat + Tanggal & Jam Pulang */}
+              <div className="space-y-3 rounded-xl bg-[#FAFBF9] border border-[#ECEEE9] p-3.5">
+                <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-xs font-medium text-[#373B35] mb-1.5">
-                      Tanggal Ambil *
+                    <label className="block text-xs font-medium text-[#373B35] mb-1">
+                      Tgl Berangkat *
                     </label>
                     <input
                       type="date"
@@ -741,7 +801,9 @@ export default function SewaSection({
                       value={form.tanggalMulai}
                       onChange={(e) => {
                         const start = e.target.value;
-                        const nextEnd = addDaysToIsoDate(start, durasiHari);
+                        const nextEnd = isSameDay
+                          ? start
+                          : addDaysToIsoDate(start, durasiHari);
                         setForm({
                           ...form,
                           tanggalMulai: start,
@@ -752,16 +814,59 @@ export default function SewaSection({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#373B35] mb-1.5">
-                      Tanggal Kembali * ({durasiValid ? `${durasiHari} hari` : "cek"})
+                    <label className="block text-xs font-medium text-[#373B35] mb-1">
+                      Jam Berangkat *
+                    </label>
+                    <input
+                      type="time"
+                      required
+                      value={jamMulaiVal}
+                      onChange={(e) => {
+                        const nextJam = e.target.value || DEFAULT_JAM_BERANGKAT;
+                        setForm((prev) => ({
+                          ...prev,
+                          jamMulai: nextJam,
+                          jamSelesai:
+                            prev.tanggalMulai !== prev.tanggalSelesai &&
+                            prev.jamSelesai === prev.jamMulai
+                              ? nextJam
+                              : prev.jamSelesai,
+                        }));
+                      }}
+                      className={INPUT_CLS}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-medium text-[#373B35] mb-1">
+                      Tgl Pulang * ({durasiValid ? `${durasiHari} hr` : "cek"})
                     </label>
                     <input
                       type="date"
                       required
-                      min={addDaysToIsoDate(form.tanggalMulai, 1)}
+                      min={form.tanggalMulai}
                       value={form.tanggalSelesai}
                       onChange={(e) =>
                         setForm({ ...form, tanggalSelesai: e.target.value })
+                      }
+                      className={INPUT_CLS}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#373B35] mb-1">
+                      Jam Pulang *
+                    </label>
+                    <input
+                      type="time"
+                      required
+                      value={jamSelesaiVal}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          jamSelesai: e.target.value || DEFAULT_JAM_PULANG,
+                        })
                       }
                       className={INPUT_CLS}
                     />
@@ -770,8 +875,29 @@ export default function SewaSection({
 
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[11px] text-[#6B7068] mr-1">
-                    Durasi cepat:
+                    Cepat:
                   </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        tanggalSelesai: form.tanggalMulai,
+                        jamMulai: form.jamMulai || "08:00",
+                        jamSelesai:
+                          (form.jamMulai || "08:00") < "20:00"
+                            ? "20:00"
+                            : "23:00",
+                      })
+                    }
+                    className={`h-7 px-2.5 rounded-lg text-xs border cursor-pointer ${
+                      isSameDay && durasiValid
+                        ? "bg-[#181A17] text-white border-[#181A17]"
+                        : "bg-white text-[#5C615A] border-[#E5E7E3] hover:border-[#181A17]"
+                    }`}
+                  >
+                    PP (Hari ini)
+                  </button>
                   {[1, 2, 3, 5, 7].map((d) => (
                     <button
                       key={d}
@@ -779,11 +905,15 @@ export default function SewaSection({
                       onClick={() =>
                         setForm({
                           ...form,
-                          tanggalSelesai: addDaysToIsoDate(form.tanggalMulai, d),
+                          tanggalSelesai: addDaysToIsoDate(
+                            form.tanggalMulai,
+                            d
+                          ),
+                          jamSelesai: form.jamMulai || DEFAULT_JAM_PULANG,
                         })
                       }
                       className={`h-7 px-2.5 rounded-lg text-xs border cursor-pointer ${
-                        durasiValid && durasiHari === d
+                        !isSameDay && durasiValid && durasiHari === d
                           ? "bg-[#181A17] text-white border-[#181A17]"
                           : "bg-white text-[#5C615A] border-[#E5E7E3] hover:border-[#181A17]"
                       }`}
@@ -792,17 +922,18 @@ export default function SewaSection({
                     </button>
                   ))}
                 </div>
+
+                {!durasiValid && (
+                  <p className="text-xs text-red-700">
+                    Waktu pulang harus lebih akhir dari waktu berangkat.
+                  </p>
+                )}
               </div>
 
-              {liveConflict && (
+              {liveConflictText && (
                 <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700 flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>
-                    Jadwal bentrok dengan pesanan{" "}
-                    <strong>{liveConflict.namaPenyewa}</strong> (
-                    {formatTanggalId(liveConflict.tanggalMulai)} –{" "}
-                    {formatTanggalId(liveConflict.tanggalSelesai)}).
-                  </span>
+                  <span>{liveConflictText}</span>
                 </div>
               )}
 
@@ -818,7 +949,10 @@ export default function SewaSection({
                     step={1}
                     value={form.tarifHarian ?? 0}
                     onChange={(e) =>
-                      setForm({ ...form, tarifHarian: Number(e.target.value) || 0 })
+                      setForm({
+                        ...form,
+                        tarifHarian: Number(e.target.value) || 0,
+                      })
                     }
                     className={INPUT_CLS}
                   />
@@ -838,7 +972,7 @@ export default function SewaSection({
                         biayaTambahan: Number(e.target.value) || 0,
                       })
                     }
-                    placeholder="Supir / antar"
+                    placeholder="Supir / overtime"
                     className={INPUT_CLS}
                   />
                 </div>
@@ -928,7 +1062,10 @@ export default function SewaSection({
                     Sisa tagihan:{" "}
                     <strong>
                       {formatRupiah(
-                        Math.max(0, liveCost.totalBiaya - (form.jumlahBayar ?? 0))
+                        Math.max(
+                          0,
+                          liveCost.totalBiaya - (form.jumlahBayar ?? 0)
+                        )
                       )}
                     </strong>
                   </p>
@@ -962,7 +1099,9 @@ export default function SewaSection({
                   <input
                     type="text"
                     value={form.tujuan ?? ""}
-                    onChange={(e) => setForm({ ...form, tujuan: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, tujuan: e.target.value })
+                    }
                     placeholder="Misal: Sarangan / Solo"
                     className={INPUT_CLS}
                   />
@@ -976,8 +1115,10 @@ export default function SewaSection({
                 <input
                   type="text"
                   value={form.catatan ?? ""}
-                  onChange={(e) => setForm({ ...form, catatan: e.target.value })}
-                  placeholder="Misal: Jemput stasiun jam 08.00 / titip KTP"
+                  onChange={(e) =>
+                    setForm({ ...form, catatan: e.target.value })
+                  }
+                  placeholder="Misal: Jemput stasiun / titip KTP"
                   className={INPUT_CLS}
                 />
               </div>
@@ -998,7 +1139,7 @@ export default function SewaSection({
                 </button>
                 <button
                   type="submit"
-                  disabled={busy || Boolean(liveConflict)}
+                  disabled={busy || !durasiValid || Boolean(liveConflictText)}
                   className="h-10 px-5 rounded-xl bg-[#181A17] hover:bg-[#2C2F2A] text-white text-sm font-medium disabled:opacity-50 cursor-pointer"
                 >
                   {busy ? "Menyimpan..." : "Simpan Sewa"}
@@ -1038,7 +1179,10 @@ export default function SewaSection({
                 <p className="text-sm font-semibold text-amber-800 tabular-nums">
                   Sisa tagihan:{" "}
                   {formatRupiah(
-                    Math.max(0, payModalItem.totalBiaya - payModalItem.jumlahBayar)
+                    Math.max(
+                      0,
+                      payModalItem.totalBiaya - payModalItem.jumlahBayar
+                    )
                   )}
                 </p>
               </div>

@@ -2,6 +2,7 @@ export type ArmadaKategori = "City Car" | "MPV" | "Minibus";
 export type TipeSewa = "Lepas Kunci" | "Dengan Supir";
 export type ArmadaKondisi = "Siap" | "Servis";
 export type SewaStatus = "Booking" | "Berjalan" | "Selesai" | "Batal";
+export type KontrakStatus = "Aktif" | "Selesai" | "Batal";
 export type PembayaranStatus = "Belum Bayar" | "DP" | "Lunas" | "Batal";
 export type StorageMode = "local" | "supabase";
 
@@ -23,7 +24,9 @@ export interface SewaItem {
   namaPenyewa: string;
   noWa: string;
   tanggalMulai: string; // YYYY-MM-DD
+  jamMulai: string; // HH:MM
   tanggalSelesai: string; // YYYY-MM-DD
+  jamSelesai: string; // HH:MM
   durasiHari: number;
   tipeSewa: TipeSewa;
   tarifHarian: number;
@@ -38,11 +41,30 @@ export interface SewaItem {
   updatedAt: string;
 }
 
+export interface KontrakItem {
+  id: string;
+  armadaId: string;
+  namaPihak: string;
+  picNama: string;
+  noWa: string;
+  tanggalMulai: string; // YYYY-MM-DD
+  tanggalSelesai: string; // YYYY-MM-DD
+  durasiBulan: number;
+  tarifBulanan: number;
+  totalNilai: number;
+  jumlahBayar: number;
+  status: KontrakStatus;
+  catatan: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface RentalData {
   version: 2;
   updatedAt: string;
   armada: ArmadaItem[];
   sewa: SewaItem[];
+  kontrak: KontrakItem[];
 }
 
 export interface ArmadaInput {
@@ -62,7 +84,9 @@ export interface SewaInput {
   namaPenyewa: string;
   noWa?: string;
   tanggalMulai: string;
+  jamMulai?: string;
   tanggalSelesai: string;
+  jamSelesai?: string;
   tipeSewa: TipeSewa;
   tarifHarian?: number;
   biayaTambahan?: number;
@@ -70,6 +94,21 @@ export interface SewaInput {
   jumlahBayar?: number;
   status?: SewaStatus;
   tujuan?: string;
+  catatan?: string;
+}
+
+export interface KontrakInput {
+  id?: string;
+  armadaId: string;
+  namaPihak: string;
+  picNama?: string;
+  noWa?: string;
+  tanggalMulai: string;
+  tanggalSelesai: string;
+  durasiBulan: number;
+  tarifBulanan: number;
+  jumlahBayar?: number;
+  status?: KontrakStatus;
   catatan?: string;
 }
 
@@ -103,8 +142,9 @@ export type ValidationResult<T> =
 
 export interface ArmadaLiveStatus {
   armada: ArmadaItem;
-  statusTampil: "Siap" | "Dipakai" | "Servis";
+  statusTampil: "Siap" | "Dipakai" | "Kontrak" | "Servis";
   sewaAktif: SewaItem | null;
+  kontrakAktif: KontrakItem | null;
   bookingTerdekat: SewaItem | null;
   jumlahTrip: number;
   totalHariSewa: number;
@@ -113,6 +153,7 @@ export interface ArmadaLiveStatus {
 
 export interface DashboardSummary {
   sedangJalan: number;
+  unitKontrak: number;
   armadaSiap: number;
   totalArmada: number;
   armadaServis: number;
@@ -123,6 +164,14 @@ export interface DashboardSummary {
   sewaBulanIni: number;
   bulanIniKey: string;
   jadwalTerdekat: Array<SewaItem & { namaArmada: string; platNomor: string }>;
+  kontrakAktifList: Array<
+    KontrakItem & {
+      namaArmada: string;
+      platNomor: string;
+      sisaTagihan: number;
+      sisaHari: number;
+    }
+  >;
   tagihanAktif: Array<
     SewaItem & {
       namaArmada: string;
@@ -151,6 +200,7 @@ export interface ArmadaRecapRow {
   kategori: ArmadaKategori;
   jumlahTrip: number;
   totalHari: number;
+  jumlahKontrak: number;
   totalTagihan: number;
   uangMasuk: number;
 }
@@ -164,6 +214,12 @@ export interface RecapReport {
   totalTagihan: number;
   uangMasuk: number;
   sisaTagihan: number;
+  kontrakAktifCount: number;
+  kontrakTotalNilai: number;
+  kontrakUangMasuk: number;
+  kontrakSisaTagihan: number;
+  gabunganUangMasuk: number;
+  gabunganSisaTagihan: number;
   perBulan: MonthlyRecapRow[];
   perArmada: ArmadaRecapRow[];
   daftarBulan: Array<{ key: string; label: string }>;
