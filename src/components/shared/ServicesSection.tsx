@@ -1,102 +1,81 @@
-"use client";
+import { Building2, Car, Compass, Plane } from "lucide-react";
+import Reveal from "@/components/shared/Reveal";
 
-import { useRef } from "react";
-import { MapPin, Plane, Car, Users } from "lucide-react";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-
-gsap.registerPlugin(useGSAP, ScrollTrigger);
+const SERVICES = [
+  {
+    icon: Car,
+    title: "Rental Harian & Lepas Kunci",
+    description:
+      "Pilihan city car hingga MPV keluarga, transmisi manual maupun matic, siap dipakai untuk keperluan pribadi atau mudik dengan syarat yang ringkas.",
+    meta: "Mulai Rp275.000 / 24 jam",
+  },
+  {
+    icon: Building2,
+    title: "Dinas Kantor & Kontrak Bulanan",
+    description:
+      "Mendukung mobilitas instansi, proyek, dan kunjungan kerja di Madiun. Dilengkapi invoice PDF resmi bernomor nota dan rincian biaya rapi.",
+    meta: "Mendukung kontrak bulanan & korporat",
+  },
+  {
+    icon: Plane,
+    title: "Antar-Jemput Bandara & Stasiun",
+    description:
+      "Penjemputan tepat waktu dari dan menuju Stasiun Madiun, Bandara Adi Soemarmo Solo, YIA Yogyakarta, hingga Bandara Juanda Surabaya.",
+    meta: "Supir lokal ramah & tepat waktu",
+  },
+  {
+    icon: Compass,
+    title: "Paket Wisata & Ziarah Wali",
+    description:
+      "Armada Toyota Hiace Commuter, Hiace Premio, dan Isuzu Elf Long berkapasitas besar untuk perjalanan rombongan Jawa–Bali.",
+    meta: "Kapasitas hingga 19 penumpang",
+  },
+];
 
 export default function ServicesSection() {
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useGSAP(() => {
-    const boxes = gsap.utils.toArray(".service-box");
-
-    // REVISI: Animasi lebih dinamis dengan scale dan ease yang lebih mulus
-    gsap.fromTo(boxes, 
-      { y: 60, opacity: 0, scale: 0.95 },
-      {
-        y: 0,
-        opacity: 1,
-        scale: 1,
-        duration: 0.8,
-        stagger: 0.15,
-        ease: "power4.out", 
-        scrollTrigger: {
-          trigger: containerRef.current,
-          start: "top 80%",
-          toggleActions: "play none none reverse", 
-        }
-      }
-    );
-  }, { scope: containerRef });
-
   return (
-    <section ref={containerRef} className="py-24 bg-slate-50 px-4 md:px-8 relative overflow-hidden">
-      
-      {/* Elemen Dekoratif Latar Belakang */}
-      <div className="absolute top-0 right-0 w-125 h-125 bg-amber-500/5 rounded-full blur-[80px] pointer-events-none -translate-y-1/2 translate-x-1/2"></div>
-      
-      <div className="max-w-7xl mx-auto text-center relative z-10">
-        
-        {/* REVISI: Tipografi Judul disesuaikan */}
-        <span className="text-amber-500 font-bold tracking-wider uppercase text-xs md:text-sm mb-3 block">
-          Apa yang kami tawarkan
-        </span>
-        <h2 className="text-3xl md:text-4xl lg:text-5xl font-extrabold text-slate-900 mb-5 tracking-tight">
-          Layanan Unggulan Kami
-        </h2>
-        <div className="w-20 h-1.5 bg-amber-500 mx-auto mb-16 rounded-full shadow-[0_0_15px_rgba(245,158,11,0.4)]"></div>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 xl:gap-8">
-          
-          {/* KARTU 1 */}
-          <div className="service-box p-8 bg-white rounded-[2rem] shadow-sm border border-slate-100 hover:shadow-2xl hover:shadow-amber-500/10 hover:border-amber-500/30 transition-all duration-500 group relative overflow-hidden">
-            <div className="absolute inset-0 bg-linear-to-b from-transparent to-amber-50/50 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
-            
-            {/* REVISI: Animasi ikon saat di-hover (scale & rotate) */}
-            <div className="relative z-10 w-16 h-16 bg-amber-50 rounded-2xl flex items-center justify-center mx-auto mb-6 group-hover:bg-amber-500 group-hover:-translate-y-2 group-hover:rotate-6 group-hover:scale-110 transition-all duration-300 shadow-inner group-hover:shadow-[0_0_20px_rgba(245,158,11,0.4)]">
-              <Car className="w-8 h-8 text-amber-500 group-hover:text-white transition-colors duration-300" />
-            </div>
-            <h3 className="relative z-10 text-xl font-bold text-slate-900 mb-3 group-hover:text-amber-600 transition-colors">Rental Mobil</h3>
-            <p className="relative z-10 text-slate-500 text-sm leading-relaxed">Sewa mobil harian lepas kunci atau include driver profesional dan ramah.</p>
-          </div>
+    <section className="py-18 sm:py-24 bg-[#F6F6F4] border-b border-[#E8E7E3]">
+      <div className="max-w-7xl mx-auto px-5 sm:px-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+          {/* Left Sticky Heading */}
+          <Reveal className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
+            <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#141412] tracking-tight leading-tight">
+              Satu armada siap untuk perjalanan pribadi maupun instansi.
+            </h2>
+            <p className="text-sm sm:text-base text-[#595954] leading-relaxed">
+              Berbasis di Wungu, Madiun—kami melayani area Madiun, Magetan,
+              Ngawi, Ponorogo, Caruban, dan perjalanan lintas provinsi.
+            </p>
+          </Reveal>
 
-          {/* KARTU 2 */}
-          <div className="service-box p-8 bg-white rounded-[2rem] shadow-sm border border-slate-100 hover:shadow-2xl hover:shadow-amber-500/10 hover:border-amber-500/30 transition-all duration-500 group relative overflow-hidden">
-            <div className="absolute inset-0 bg-linear-to-b from-transparent to-amber-50/50 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
-            
-            <div className="relative z-10 w-16 h-16 bg-amber-50 rounded-2xl flex items-center justify-center mx-auto mb-6 group-hover:bg-amber-500 group-hover:-translate-y-2 group-hover:rotate-6 group-hover:scale-110 transition-all duration-300 shadow-inner group-hover:shadow-[0_0_20px_rgba(245,158,11,0.4)]">
-              <MapPin className="w-8 h-8 text-amber-500 group-hover:text-white transition-colors duration-300" />
-            </div>
-            <h3 className="relative z-10 text-xl font-bold text-slate-900 mb-3 group-hover:text-amber-600 transition-colors">Paket Wisata</h3>
-            <p className="relative z-10 text-slate-500 text-sm leading-relaxed">Liburan menyenangkan tanpa repot mengatur rute dan akomodasi perjalanan.</p>
+          {/* Right Border-Divided Editorial Rows (not identical SaaS card boxes) */}
+          <div className="lg:col-span-8 divide-y divide-[#E2E1DC] border-t border-b border-[#E2E1DC]">
+            {SERVICES.map((service, idx) => {
+              const Icon = service.icon;
+              return (
+                <Reveal key={service.title} delayMs={idx * 65}>
+                  <div className="group py-6 sm:py-7 flex flex-col sm:flex-row sm:items-start gap-4 sm:gap-6 transition-colors hover:bg-white/70 sm:px-5 sm:-mx-5 rounded-xl">
+                    <div className="w-11 h-11 rounded-xl bg-white border border-[#E5E4DF] group-hover:border-[#D9820B]/50 text-[#D9820B] flex items-center justify-center shrink-0 transition-all duration-300 group-hover:scale-105">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+                        <h3 className="font-display text-lg sm:text-xl font-bold text-[#141412] tracking-tight">
+                          {service.title}
+                        </h3>
+                        <span className="text-xs font-semibold text-[#965500] shrink-0">
+                          {service.meta}
+                        </span>
+                      </div>
+                      <p className="text-sm text-[#595954] leading-relaxed mt-1.5 max-w-2xl">
+                        {service.description}
+                      </p>
+                    </div>
+                  </div>
+                </Reveal>
+              );
+            })}
           </div>
-
-          {/* KARTU 3 */}
-          <div className="service-box p-8 bg-white rounded-[2rem] shadow-sm border border-slate-100 hover:shadow-2xl hover:shadow-amber-500/10 hover:border-amber-500/30 transition-all duration-500 group relative overflow-hidden">
-            <div className="absolute inset-0 bg-linear-to-b from-transparent to-amber-50/50 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
-            
-            <div className="relative z-10 w-16 h-16 bg-amber-50 rounded-2xl flex items-center justify-center mx-auto mb-6 group-hover:bg-amber-500 group-hover:-translate-y-2 group-hover:-rotate-6 group-hover:scale-110 transition-all duration-300 shadow-inner group-hover:shadow-[0_0_20px_rgba(245,158,11,0.4)]">
-              <Plane className="w-8 h-8 text-amber-500 group-hover:text-white transition-colors duration-300" />
-            </div>
-            <h3 className="relative z-10 text-xl font-bold text-slate-900 mb-3 group-hover:text-amber-600 transition-colors">Jemput Bandara</h3>
-            <p className="relative z-10 text-slate-500 text-sm leading-relaxed">Layanan drop-off dan pick-up bandara yang dijamin aman dan tepat waktu.</p>
-          </div>
-
-          {/* KARTU 4 */}
-          <div className="service-box p-8 bg-white rounded-[2rem] shadow-sm border border-slate-100 hover:shadow-2xl hover:shadow-amber-500/10 hover:border-amber-500/30 transition-all duration-500 group relative overflow-hidden">
-            <div className="absolute inset-0 bg-linear-to-b from-transparent to-amber-50/50 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
-            
-            <div className="relative z-10 w-16 h-16 bg-amber-50 rounded-2xl flex items-center justify-center mx-auto mb-6 group-hover:bg-amber-500 group-hover:-translate-y-2 group-hover:rotate-6 group-hover:scale-110 transition-all duration-300 shadow-inner group-hover:shadow-[0_0_20px_rgba(245,158,11,0.4)]">
-              <Users className="w-8 h-8 text-amber-500 group-hover:text-white transition-colors duration-300" />
-            </div>
-            <h3 className="relative z-10 text-xl font-bold text-slate-900 mb-3 group-hover:text-amber-600 transition-colors">Ziarah Wali</h3>
-            <p className="relative z-10 text-slate-500 text-sm leading-relaxed">Tersedia armada Hiace & Elf berkapasitas besar untuk rombongan perjalanan religi.</p>
-          </div>
-
         </div>
       </div>
     </section>

@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import {
   formatRupiah,
   formatTanggalId,
   getArmadaLiveStatuses,
   getTodayWib,
-} from "@/lib/sim";
+} from "@/lib/admin";
+import { resolveVehiclePhoto } from "@/lib/vehicle-photo";
 import type {
   ArmadaInput,
   ArmadaItem,
@@ -14,12 +16,14 @@ import type {
   ArmadaKondisi,
   RentalData,
   TipeSewa,
-} from "@/lib/sim";
+} from "@/lib/admin";
 import {
   Car,
   CheckCircle2,
   Download,
   Edit3,
+  EyeOff,
+  Globe,
   Plus,
   Trash2,
   Wrench,
@@ -39,7 +43,7 @@ const KATEGORI_LIST: ArmadaKategori[] = ["City Car", "MPV", "Minibus"];
 const TIPE_LIST: TipeSewa[] = ["Lepas Kunci", "Dengan Supir"];
 
 const INPUT_CLS =
-  "w-full h-10 rounded-xl border border-[#D6D9D3] bg-white px-3 text-sm text-[#181A17] placeholder:text-[#9AA096] focus:border-[#181A17] focus:outline-none";
+  "w-full h-10 rounded-xl border border-[#D8D4CA] bg-white px-3 text-sm text-[#1A1916] placeholder:text-[#9D9A90] focus:border-[#C27200] focus:outline-none";
 
 function createEmptyForm(): ArmadaInput {
   return {
@@ -115,50 +119,38 @@ export default function ArmadaSection({
 
   return (
     <div className="space-y-5">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-[22px] font-semibold text-[#181A17] tracking-tight">
+          <h1 className="text-[22px] font-semibold text-[#1A1916] tracking-tight">
             Daftar Armada
           </h1>
-          <p className="text-sm text-[#5C615A] mt-0.5">
+          <p className="text-sm text-[#615F58] mt-0.5">
             {data.armada.length} mobil &middot; {readyCount} siap &middot;{" "}
             {activeCount} dipakai &middot; {kontrakCount} kontrak &middot;{" "}
-            {serviceCount} servis
+            {serviceCount} servis &middot; Sinkron otomatis ke katalog website
+            (plat nomor tetap privat)
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {data.armada.length < 11 && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onImportCatalog}
-              className="h-10 px-3.5 rounded-xl border border-[#D6D9D3] bg-white hover:bg-[#F6F7F5] text-sm font-medium text-[#181A17] inline-flex items-center gap-2 disabled:opacity-50 cursor-pointer"
-            >
-              <Download className="w-4 h-4 text-[#C97A00]" />
-              Impor Katalog
-            </button>
-          )}
           <button
             type="button"
             onClick={openAdd}
-            className="h-10 px-4 rounded-xl bg-[#181A17] hover:bg-[#2C2F2A] text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+            className="h-10 px-4 rounded-xl bg-[#1A1916] hover:bg-[#2F2D28] text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4 text-[#F0A500]" />
             Tambah Mobil
           </button>
         </div>
       </div>
 
-      {/* Empty state */}
       {liveList.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#E5E7E3] p-8 text-center">
-          <Car className="w-8 h-8 text-[#9AA096] mx-auto" />
-          <h2 className="text-base font-semibold text-[#181A17] mt-3">
+        <div className="bg-white rounded-2xl border border-[#E6E3DC] p-8 text-center">
+          <Car className="w-8 h-8 text-[#9D9A90] mx-auto" />
+          <h2 className="text-base font-semibold text-[#1A1916] mt-3">
             Belum ada mobil terdaftar
           </h2>
-          <p className="text-sm text-[#5C615A] mt-1 max-w-md mx-auto">
+          <p className="text-sm text-[#615F58] mt-1 max-w-md mx-auto">
             Tambahkan mobil satu per satu dengan plat nomor asli, atau isi cepat
             dari 11 model katalog website Fajar Trans lalu lengkapi plat
             nomornya nanti.
@@ -167,18 +159,18 @@ export default function ArmadaSection({
             <button
               type="button"
               onClick={openAdd}
-              className="h-10 px-4 rounded-xl bg-[#181A17] hover:bg-[#2C2F2A] text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+              className="h-10 px-4 rounded-xl bg-[#1A1916] hover:bg-[#2F2D28] text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 text-[#F0A500]" />
               Tambah Mobil
             </button>
             <button
               type="button"
               disabled={busy}
               onClick={onImportCatalog}
-              className="h-10 px-4 rounded-xl border border-[#D6D9D3] bg-white hover:bg-[#F6F7F5] text-sm font-medium text-[#181A17] inline-flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+              className="h-10 px-4 rounded-xl border border-[#D8D4CA] bg-white hover:bg-[#F7F6F2] text-sm font-medium text-[#1A1916] inline-flex items-center gap-2 disabled:opacity-50 cursor-pointer"
             >
-              <Download className="w-4 h-4 text-[#C97A00]" />
+              <Download className="w-4 h-4 text-[#C27200]" />
               Impor Katalog (11 Mobil)
             </button>
           </div>
@@ -197,43 +189,75 @@ export default function ArmadaSection({
               statusTampil === "Siap"
                 ? "bg-emerald-50 text-emerald-700"
                 : statusTampil === "Dipakai"
-                ? "bg-sky-50 text-sky-700"
-                : statusTampil === "Kontrak"
-                ? "bg-violet-50 text-violet-700"
-                : "bg-red-50 text-red-700";
+                  ? "bg-sky-50 text-sky-700"
+                  : statusTampil === "Kontrak"
+                    ? "bg-violet-50 text-violet-700"
+                    : "bg-red-50 text-red-700";
 
             return (
               <div
                 key={armada.id}
-                className="bg-white rounded-2xl border border-[#E5E7E3] p-5 flex flex-col justify-between gap-4"
+                className="bg-white rounded-2xl border border-[#E6E3DC] p-5 flex flex-col justify-between gap-4"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h3 className="text-base font-semibold text-[#181A17] truncate">
-                        {armada.nama}
-                      </h3>
-                      <p className="text-xs text-[#5C615A] mt-0.5">
-                        {armada.platNomor || "Plat nomor belum diisi"} &middot;{" "}
-                        {armada.kategori} &middot; {armada.tipeDefault}
-                      </p>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="relative w-16 h-12 rounded-xl bg-[#F7F6F2] border border-[#EEECE6] shrink-0 overflow-hidden">
+                        <Image
+                          src={resolveVehiclePhoto(armada.nama)}
+                          alt={armada.nama}
+                          fill
+                          sizes="64px"
+                          className="object-contain p-1"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-base font-semibold text-[#1A1916] truncate">
+                          {armada.nama}
+                        </h3>
+                        <p className="text-xs text-[#615F58] mt-0.5 truncate">
+                          {armada.platNomor || "Plat belum diisi"} &middot;{" "}
+                          {armada.kategori} &middot; {armada.tipeDefault}
+                        </p>
+                      </div>
                     </div>
-                    <span
-                      className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-medium ${statusClass}`}
-                    >
-                      {statusTampil}
-                    </span>
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${statusClass}`}
+                      >
+                        {statusTampil}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 text-[10px] font-medium ${
+                          armada.kondisi === "Siap"
+                            ? "text-emerald-700"
+                            : "text-[#7A786F]"
+                        }`}
+                      >
+                        {armada.kondisi === "Siap" ? (
+                          <>
+                            <Globe className="w-2.5 h-2.5" />
+                            Tampil di Web
+                          </>
+                        ) : (
+                          <>
+                            <EyeOff className="w-2.5 h-2.5" />
+                            Tersembunyi
+                          </>
+                        )}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex items-baseline justify-between pt-1">
-                    <p className="text-lg font-semibold text-[#181A17] tabular-nums">
+                    <p className="text-lg font-semibold text-[#1A1916] tabular-nums">
                       {formatRupiah(armada.tarifHarian)}
-                      <span className="text-xs font-normal text-[#6B7068]">
+                      <span className="text-xs font-normal text-[#7A786F]">
                         {" "}
                         / hari
                       </span>
                     </p>
-                    <p className="text-xs text-[#6B7068] tabular-nums">
+                    <p className="text-xs text-[#7A786F] tabular-nums">
                       {entry.jumlahTrip} sewa &middot; {entry.totalHariSewa}{" "}
                       hari
                     </p>
@@ -264,12 +288,11 @@ export default function ArmadaSection({
                   )}
 
                   {armada.catatan && (
-                    <p className="text-xs text-[#5C615A]">{armada.catatan}</p>
+                    <p className="text-xs text-[#615F58]">{armada.catatan}</p>
                   )}
                 </div>
 
-                {/* Tombol aksi */}
-                <div className="pt-3 border-t border-[#ECEEE9] flex flex-wrap items-center justify-between gap-2">
+                <div className="pt-3 border-t border-[#EEECE6] flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
                     disabled={
@@ -283,11 +306,11 @@ export default function ArmadaSection({
                         armada.kondisi === "Siap" ? "Servis" : "Siap"
                       )
                     }
-                    className="h-8 px-3 rounded-lg border border-[#D6D9D3] bg-white hover:bg-[#F6F7F5] text-xs font-medium text-[#181A17] inline-flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+                    className="h-8 px-3 rounded-lg border border-[#D8D4CA] bg-white hover:bg-[#F7F6F2] text-xs font-medium text-[#1A1916] inline-flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
                   >
                     {armada.kondisi === "Siap" ? (
                       <>
-                        <Wrench className="w-3.5 h-3.5 text-[#5C615A]" />
+                        <Wrench className="w-3.5 h-3.5 text-[#615F58]" />
                         Tandai Servis
                       </>
                     ) : (
@@ -302,7 +325,7 @@ export default function ArmadaSection({
                     <button
                       type="button"
                       onClick={() => openEdit(armada)}
-                      className="h-8 px-3 rounded-lg text-xs font-medium text-[#5C615A] hover:text-[#181A17] hover:bg-[#F6F7F5] inline-flex items-center gap-1 cursor-pointer"
+                      className="h-8 px-3 rounded-lg text-xs font-medium text-[#615F58] hover:text-[#1A1916] hover:bg-[#F7F6F2] inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                       Edit
@@ -324,7 +347,7 @@ export default function ArmadaSection({
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="h-8 px-2 rounded-lg text-xs text-[#5C615A] hover:bg-[#F6F7F5] cursor-pointer"
+                          className="h-8 px-2 rounded-lg text-xs text-[#615F58] hover:bg-[#F7F6F2] cursor-pointer"
                         >
                           Batal
                         </button>
@@ -334,7 +357,7 @@ export default function ArmadaSection({
                         type="button"
                         onClick={() => setConfirmDeleteId(armada.id)}
                         aria-label={`Hapus ${armada.nama}`}
-                        className="h-8 px-2.5 rounded-lg text-xs text-[#5C615A] hover:text-red-700 hover:bg-red-50 inline-flex items-center cursor-pointer"
+                        className="h-8 px-2.5 rounded-lg text-xs text-[#615F58] hover:text-red-700 hover:bg-red-50 inline-flex items-center cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -347,19 +370,18 @@ export default function ArmadaSection({
         </div>
       )}
 
-      {/* Modal Tambah / Edit Mobil */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4">
-          <div className="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl border border-[#E5E7E3] shadow-xl max-h-[90vh] overflow-y-auto">
-            <div className="px-5 py-4 border-b border-[#ECEEE9] flex items-center justify-between">
-              <h2 className="text-base font-semibold text-[#181A17]">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 p-0 sm:p-4">
+          <div className="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl border border-[#E6E3DC] shadow-xl max-h-[90vh] overflow-y-auto">
+            <div className="px-5 py-4 border-b border-[#EEECE6] flex items-center justify-between">
+              <h2 className="text-base font-semibold text-[#1A1916]">
                 {editingId ? "Edit Mobil" : "Tambah Mobil"}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="Tutup form mobil"
-                className="p-1.5 rounded-lg text-[#5C615A] hover:bg-[#F6F7F5] cursor-pointer"
+                className="p-1.5 rounded-lg text-[#615F58] hover:bg-[#F7F6F2] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -367,7 +389,7 @@ export default function ArmadaSection({
 
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
               <div>
-                <label className="block text-xs font-medium text-[#373B35] mb-1.5">
+                <label className="block text-xs font-medium text-[#373631] mb-1.5">
                   Nama Mobil *
                 </label>
                 <input
@@ -375,14 +397,14 @@ export default function ArmadaSection({
                   required
                   value={form.nama}
                   onChange={(e) => setForm({ ...form, nama: e.target.value })}
-                  placeholder="Contoh: All New Avanza"
+                  placeholder="Contoh: Innova Reborn AT"
                   className={INPUT_CLS}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#373B35] mb-1.5">
+                  <label className="block text-xs font-medium text-[#373631] mb-1.5">
                     Plat Nomor
                   </label>
                   <input
@@ -394,13 +416,13 @@ export default function ArmadaSection({
                         platNomor: e.target.value.toUpperCase(),
                       })
                     }
-                    placeholder="AE 1234 AB"
+                    placeholder="AE 1024 KN"
                     className={INPUT_CLS}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#373B35] mb-1.5">
+                  <label className="block text-xs font-medium text-[#373631] mb-1.5">
                     Tarif per Hari (Rp) *
                   </label>
                   <input
@@ -422,7 +444,7 @@ export default function ArmadaSection({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#373B35] mb-1.5">
+                  <label className="block text-xs font-medium text-[#373631] mb-1.5">
                     Kategori
                   </label>
                   <select
@@ -444,7 +466,7 @@ export default function ArmadaSection({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#373B35] mb-1.5">
+                  <label className="block text-xs font-medium text-[#373631] mb-1.5">
                     Paket Utama
                   </label>
                   <select
@@ -467,7 +489,7 @@ export default function ArmadaSection({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#373B35] mb-1.5">
+                <label className="block text-xs font-medium text-[#373631] mb-1.5">
                   Catatan (opsional)
                 </label>
                 <input
@@ -491,14 +513,14 @@ export default function ArmadaSection({
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="h-10 px-4 rounded-xl border border-[#D6D9D3] bg-white hover:bg-[#F6F7F5] text-sm font-medium text-[#373B35] cursor-pointer"
+                  className="h-10 px-4 rounded-xl border border-[#D8D4CA] bg-white hover:bg-[#F7F6F2] text-sm font-medium text-[#373631] cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={busy}
-                  className="h-10 px-5 rounded-xl bg-[#181A17] hover:bg-[#2C2F2A] text-white text-sm font-medium disabled:opacity-50 cursor-pointer"
+                  className="h-10 px-5 rounded-xl bg-[#1A1916] hover:bg-[#2F2D28] text-white text-sm font-medium disabled:opacity-50 cursor-pointer"
                 >
                   {busy ? "Menyimpan..." : "Simpan Mobil"}
                 </button>

@@ -11,8 +11,6 @@ interface VisitorStats {
   updatedAt?: string;
 }
 
-// Guard terhadap React StrictMode double-mount pada render awal yang sama (<1.5 detik)
-// Namun tetap menghitung +1 setiap kali halaman di-reload atau dibuka ulang dari IG / Chrome / browser lain
 let lastRecordedVisitTime = 0;
 
 export default function VisitorCounter() {
@@ -29,11 +27,8 @@ export default function VisitorCounter() {
         lastRecordedVisitTime = now;
       }
 
-      const query = shouldHit ? `?hit=1&t=${now}` : `?t=${now}`;
-      const url = `/api/visitors${query}`;
-
       try {
-        let res = await fetch(url, {
+        const res = await fetch("/api/visitors", {
           method: shouldHit ? "POST" : "GET",
           cache: "no-store",
           keepalive: true,
@@ -43,14 +38,6 @@ export default function VisitorCounter() {
           },
         });
 
-        if (!res.ok && shouldHit) {
-          res = await fetch(url, {
-            method: "GET",
-            cache: "no-store",
-            keepalive: true,
-          });
-        }
-
         if (res.ok) {
           const data: VisitorStats = await res.json();
           if (isMounted) {
@@ -58,7 +45,10 @@ export default function VisitorCounter() {
             setIsLoading(false);
           }
           try {
-            localStorage.setItem("fajartrans_last_visitor_stats", JSON.stringify(data));
+            localStorage.setItem(
+              "fajartrans_last_visitor_stats",
+              JSON.stringify(data)
+            );
           } catch {
             // Abaikan jika mode private memblokir localStorage
           }
@@ -109,14 +99,14 @@ export default function VisitorCounter() {
   ];
 
   return (
-    <div className="py-5 border-t border-white/10 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-sm">
-      <span className="text-slate-400 font-medium">Pengunjung Website</span>
+    <div className="py-5 border-t border-white/10 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs sm:text-sm">
+      <span className="text-[#9E998E] font-medium">Pengunjung Website</span>
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         {counterItems.map((item) => (
           <div key={item.label} className="flex items-center gap-1.5">
-            <span className="text-slate-500">{item.label}:</span>
-            <span className="font-semibold text-slate-300 tabular-nums">
+            <span className="text-[#7E7A70]">{item.label}:</span>
+            <span className="font-semibold text-[#E8E4DC] tabular-nums">
               {isLoading ? "..." : formatNumber(item.value)}
             </span>
           </div>

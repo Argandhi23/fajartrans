@@ -9,6 +9,10 @@ import type {
   CatalogCarTemplate,
   CostBreakdown,
   DashboardSummary,
+  InvoiceDocumentModel,
+  InvoiceLineItem,
+  InvoiceSettings,
+  InvoiceSettingsInput,
   KnownCustomer,
   KontrakInput,
   KontrakItem,
@@ -26,6 +30,21 @@ import type {
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const ENTITY_ID_RE = /^[A-Z0-9_-]{2,32}$/;
+const MAX_TARIF_HARIAN = 100_000_000;
+const MAX_BIAYA_TAMBAHAN = 1_000_000_000;
+const MAX_TARIF_BULANAN = 1_000_000_000;
+
+const CONTROL_CHARS_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
+
+function sanitizeText(value: unknown, maxLen: number): string {
+  if (typeof value !== "string") return "";
+  return value.replace(CONTROL_CHARS_RE, "").trim().slice(0, maxLen);
+}
+
+function isValidIsoTimestamp(value: unknown): value is string {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value));
+}
 
 const VALID_KATEGORI: ArmadaKategori[] = ["City Car", "MPV", "Minibus"];
 const VALID_TIPE_SEWA: TipeSewa[] = ["Lepas Kunci", "Dengan Supir"];
@@ -66,23 +85,50 @@ const BULAN_SINGKAT: Record<string, string> = {
   "12": "Des",
 };
 
-export function createEmptyRentalData(nowIso?: string): RentalData {
+export function createDefaultInvoiceSettings(nowIso?: string): InvoiceSettings {
   return {
-    version: 2,
+    companyName: "Fajar Trans Madiun",
+    companyTagline: "Rental Mobil, Paket Wisata & Transportasi Korporat",
+    companyAddress:
+      "Jl. Cemp. Sari, Nongkobener, Tempursari, Kec. Wungu, Kabupaten Madiun, Jawa Timur 63181",
+    companyPhone: "0897-7312-135",
+    companyEmail: "Fajartric@gmail.com",
+    companyNpwp: "",
+    bankName: "",
+    bankAccountNumber: "",
+    bankAccountHolder: "",
+    signerName: "Fajar Trans Madiun",
+    signerTitle: "Owner / Pimpinan",
+    invoiceNotes:
+      "Terima kasih telah mempercayakan perjalanan Anda kepada Fajar Trans Madiun.",
+    paymentTerms:
+      "Pembayaran dapat dilakukan melalui transfer ke rekening resmi di atas atau tunai saat serah terima unit.",
     updatedAt: nowIso ?? new Date().toISOString(),
+  };
+}
+
+export function createEmptyRentalData(nowIso?: string): RentalData {
+  const ts = nowIso ?? new Date().toISOString();
+  return {
+    version: 3,
+    updatedAt: ts,
     armada: [],
     sewa: [],
     kontrak: [],
+    invoiceSettings: createDefaultInvoiceSettings(ts),
   };
 }
 
 export function cloneRentalData(data: RentalData): RentalData {
   return {
-    version: 2,
+    version: 3,
     updatedAt: data.updatedAt,
     armada: data.armada.map((a) => ({ ...a })),
     sewa: data.sewa.map((s) => ({ ...s })),
     kontrak: (data.kontrak ?? []).map((k) => ({ ...k })),
+    invoiceSettings: {
+      ...(data.invoiceSettings ?? createDefaultInvoiceSettings(data.updatedAt)),
+    },
   };
 }
 
@@ -103,6 +149,35 @@ export function getTodayWib(now: Date = new Date()): string {
     parts.find((p) => p.type === "day")?.value ??
     String(now.getUTCDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+export function formatWibDateAndTime(isoTimestamp?: string): {
+  tanggal: string;
+  jam: string;
+  full: string;
+} {
+  const dt =
+    isoTimestamp && !Number.isNaN(Date.parse(isoTimestamp))
+      ? new Date(isoTimestamp)
+      : new Date();
+
+  const dateIso = getTodayWib(dt);
+  const tanggal = formatTanggalId(dateIso);
+
+  const timeFormatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jakarta",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  const hm = timeFormatter.format(dt).replace(".", ":");
+  const jam = `${hm} WIB`;
+
+  return {
+    tanggal,
+    jam,
+    full: `${tanggal}, ${jam}`,
+  };
 }
 
 export function isValidIsoDate(value: string): boolean {
@@ -182,6 +257,67 @@ export function formatBulanId(yyyyMm: string): string {
   const [y, m] = yyyyMm.split("-");
   if (!y || !m || !BULAN_NAMA[m]) return yyyyMm;
   return `${BULAN_NAMA[m]} ${y}`;
+}
+
+// === TERBILANG BAHASA INDONESIA (Untuk Invoice Resmi Kantor/Instansi) ===
+const TERBILANG_SATUAN = [
+  "",
+  "Satu",
+  "Dua",
+  "Tiga",
+  "Empat",
+  "Lima",
+  "Enam",
+  "Tujuh",
+  "Delapan",
+  "Sembilan",
+  "Sepuluh",
+  "Sebelas",
+];
+
+function terbilangInt(n: number): string {
+  if (n < 12) return TERBILANG_SATUAN[n];
+  if (n < 20) return `${terbilangInt(n - 10)} Belas`;
+  if (n < 100) {
+    const tens = Math.floor(n / 10);
+    const rem = n % 10;
+    return `${TERBILANG_SATUAN[tens]} Puluh${rem > 0 ? ` ${terbilangInt(rem)}` : ""}`;
+  }
+  if (n < 200) {
+    const rem = n - 100;
+    return `Seratus${rem > 0 ? ` ${terbilangInt(rem)}` : ""}`;
+  }
+  if (n < 1000) {
+    const hundreds = Math.floor(n / 100);
+    const rem = n % 100;
+    return `${TERBILANG_SATUAN[hundreds]} Ratus${rem > 0 ? ` ${terbilangInt(rem)}` : ""}`;
+  }
+  if (n < 2000) {
+    const rem = n - 1000;
+    return `Seribu${rem > 0 ? ` ${terbilangInt(rem)}` : ""}`;
+  }
+  if (n < 1_000_000) {
+    const thousands = Math.floor(n / 1000);
+    const rem = n % 1000;
+    return `${terbilangInt(thousands)} Ribu${rem > 0 ? ` ${terbilangInt(rem)}` : ""}`;
+  }
+  if (n < 1_000_000_000) {
+    const millions = Math.floor(n / 1_000_000);
+    const rem = n % 1_000_000;
+    return `${terbilangInt(millions)} Juta${rem > 0 ? ` ${terbilangInt(rem)}` : ""}`;
+  }
+  if (n < 1_000_000_000_000) {
+    const billions = Math.floor(n / 1_000_000_000);
+    const rem = n % 1_000_000_000;
+    return `${terbilangInt(billions)} Miliar${rem > 0 ? ` ${terbilangInt(rem)}` : ""}`;
+  }
+  return String(n);
+}
+
+export function terbilangRupiah(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0;
+  if (safe === 0) return "Nol Rupiah";
+  return `${terbilangInt(safe).trim()} Rupiah`;
 }
 
 export function calculateRentalDurationDays(
@@ -287,6 +423,148 @@ export function normalizeWhatsAppNumber(raw: string): string {
   return digits;
 }
 
+function sanitizeFilenamePart(value: string): string {
+  return (value || "Pelanggan")
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 40) || "Pelanggan";
+}
+
+export function buildSewaInvoiceModel(
+  sewa: SewaItem,
+  armada: ArmadaItem | null | undefined,
+  settings: InvoiceSettings
+): InvoiceDocumentModel {
+  const pay = getPaymentBreakdown(sewa);
+  const jamMulai = normalizeTimeHm(sewa.jamMulai, DEFAULT_JAM_BERANGKAT);
+  const jamSelesai = normalizeTimeHm(sewa.jamSelesai, DEFAULT_JAM_PULANG);
+  const issued = formatWibDateAndTime(sewa.createdAt || sewa.updatedAt);
+  const armadaNama = armada?.nama ?? "Armada Fajar Trans";
+  const armadaPlat = armada?.platNomor ?? "";
+  const biayaArmada = sewa.tarifHarian * sewa.durasiHari;
+
+  const items: InvoiceLineItem[] = [
+    {
+      no: 1,
+      deskripsi: `Sewa Kendaraan ${armadaNama}${armadaPlat ? ` (${armadaPlat})` : ""}`,
+      subDeskripsi: `Paket ${sewa.tipeSewa} · ${formatTanggalId(sewa.tanggalMulai)} ${jamMulai} WIB s.d. ${formatTanggalId(sewa.tanggalSelesai)} ${jamSelesai} WIB${sewa.tujuan ? ` · Tujuan: ${sewa.tujuan}` : ""}`,
+      qtyLabel: `${sewa.durasiHari} hari`,
+      hargaSatuan: sewa.tarifHarian,
+      jumlah: biayaArmada,
+    },
+  ];
+
+  if (sewa.biayaTambahan > 0) {
+    items.push({
+      no: 2,
+      deskripsi: sewa.keteranganTambahan
+        ? `Biaya Tambahan — ${sewa.keteranganTambahan}`
+        : "Biaya Tambahan Operasional",
+      qtyLabel: "1 paket",
+      hargaSatuan: sewa.biayaTambahan,
+      jumlah: sewa.biayaTambahan,
+    });
+  }
+
+  const subtotal = biayaArmada + sewa.biayaTambahan;
+  const recipientSlug = sanitizeFilenamePart(
+    sewa.instansiPenyewa || sewa.namaPenyewa
+  );
+
+  return {
+    kind: "sewa",
+    kodeNota: sewa.id,
+    nomorInvoice: `INV/${sewa.id}`,
+    tanggalTerbit: issued.tanggal,
+    jamTerbit: issued.jam,
+    jatuhTempo: formatTanggalId(sewa.tanggalSelesai),
+    statusBayar: pay.status,
+    statusTransaksi: sewa.status,
+    pelangganNama: sewa.namaPenyewa,
+    pelangganInstansi: sewa.instansiPenyewa ?? "",
+    pelangganPic: "",
+    pelangganAlamat: sewa.alamatPenyewa ?? "",
+    pelangganWa: sewa.noWa,
+    armadaNama,
+    armadaPlat,
+    paketLabel: sewa.tipeSewa,
+    jadwalMulai: `${formatTanggalId(sewa.tanggalMulai)}, ${jamMulai} WIB`,
+    jadwalSelesai: `${formatTanggalId(sewa.tanggalSelesai)}, ${jamSelesai} WIB`,
+    durasiLabel: `${sewa.durasiHari} hari`,
+    tujuan: sewa.tujuan,
+    metodeBayar: sewa.metodeBayar ?? "",
+    catatan: sewa.catatan,
+    items,
+    subtotal,
+    diskonNominal: sewa.diskonNominal,
+    totalTagihan: sewa.totalBiaya,
+    sudahDibayar: pay.uangMasuk,
+    sisaTagihan: pay.sisaTagihan,
+    terbilang: terbilangRupiah(sewa.totalBiaya),
+    settings,
+    filename: `Invoice_${sewa.id}_${recipientSlug}.pdf`,
+  };
+}
+
+export function buildKontrakInvoiceModel(
+  kontrak: KontrakItem,
+  armada: ArmadaItem | null | undefined,
+  settings: InvoiceSettings
+): InvoiceDocumentModel {
+  const pay = getKontrakPaymentBreakdown(kontrak);
+  const issued = formatWibDateAndTime(kontrak.createdAt || kontrak.updatedAt);
+  const armadaNama = armada?.nama ?? "Armada Fajar Trans";
+  const armadaPlat = armada?.platNomor ?? "";
+
+  const items: InvoiceLineItem[] = [
+    {
+      no: 1,
+      deskripsi: `Kontrak Sewa Unit ${armadaNama}${armadaPlat ? ` (${armadaPlat})` : ""}`,
+      subDeskripsi: `Periode ${formatTanggalId(kontrak.tanggalMulai)} s.d. ${formatTanggalId(kontrak.tanggalSelesai)} (${kontrak.durasiBulan} bulan)`,
+      qtyLabel: `${kontrak.durasiBulan} bulan`,
+      hargaSatuan: kontrak.tarifBulanan,
+      jumlah: kontrak.totalNilai,
+    },
+  ];
+
+  const recipientSlug = sanitizeFilenamePart(kontrak.namaPihak);
+
+  return {
+    kind: "kontrak",
+    kodeNota: kontrak.id,
+    nomorInvoice: `INV/${kontrak.id}`,
+    tanggalTerbit: issued.tanggal,
+    jamTerbit: issued.jam,
+    jatuhTempo: formatTanggalId(kontrak.tanggalSelesai),
+    statusBayar: pay.status,
+    statusTransaksi: kontrak.status,
+    pelangganNama: kontrak.namaPihak,
+    pelangganInstansi: kontrak.namaPihak,
+    pelangganPic: kontrak.picNama,
+    pelangganAlamat: kontrak.alamatPihak ?? "",
+    pelangganWa: kontrak.noWa,
+    armadaNama,
+    armadaPlat,
+    paketLabel: "Kontrak Bulanan / Korporat",
+    jadwalMulai: formatTanggalId(kontrak.tanggalMulai),
+    jadwalSelesai: formatTanggalId(kontrak.tanggalSelesai),
+    durasiLabel: `${kontrak.durasiBulan} bulan`,
+    tujuan: "",
+    metodeBayar: kontrak.metodeBayar ?? "",
+    catatan: kontrak.catatan,
+    items,
+    subtotal: kontrak.totalNilai,
+    diskonNominal: 0,
+    totalTagihan: kontrak.totalNilai,
+    sudahDibayar: pay.uangMasuk,
+    sisaTagihan: pay.sisaTagihan,
+    terbilang: terbilangRupiah(kontrak.totalNilai),
+    settings,
+    filename: `Invoice_${kontrak.id}_${recipientSlug}.pdf`,
+  };
+}
+
 export function buildWhatsAppReceiptText(
   sewa: SewaItem,
   armada?: ArmadaItem | null
@@ -297,16 +575,23 @@ export function buildWhatsAppReceiptText(
   const biayaArmada = sewa.tarifHarian * sewa.durasiHari;
   const jamMulai = normalizeTimeHm(sewa.jamMulai, DEFAULT_JAM_BERANGKAT);
   const jamSelesai = normalizeTimeHm(sewa.jamSelesai, DEFAULT_JAM_PULANG);
+  const issued = formatWibDateAndTime(sewa.createdAt || sewa.updatedAt);
 
   const lines: string[] = [
     "*NOTA SEWA — FAJAR TRANS MADIUN*",
     `Kode: ${sewa.id}`,
+    `Terbit: ${issued.full}`,
     `Penyewa: ${sewa.namaPenyewa}`,
-    `Mobil: ${mobilNama}${platText}`,
-    `Paket: ${sewa.tipeSewa}`,
-    `Berangkat: ${formatTanggalId(sewa.tanggalMulai)}, ${jamMulai} WIB`,
-    `Pulang: ${formatTanggalId(sewa.tanggalSelesai)}, ${jamSelesai} WIB (${sewa.durasiHari} hari)`,
   ];
+  if (sewa.instansiPenyewa) {
+    lines.push(`Instansi: ${sewa.instansiPenyewa}`);
+  }
+  lines.push(`Mobil: ${mobilNama}${platText}`);
+  lines.push(`Paket: ${sewa.tipeSewa}`);
+  lines.push(`Berangkat: ${formatTanggalId(sewa.tanggalMulai)}, ${jamMulai} WIB`);
+  lines.push(
+    `Pulang: ${formatTanggalId(sewa.tanggalSelesai)}, ${jamSelesai} WIB (${sewa.durasiHari} hari)`
+  );
 
   if (sewa.tujuan) {
     lines.push(`Tujuan: ${sewa.tujuan}`);
@@ -318,7 +603,10 @@ export function buildWhatsAppReceiptText(
     `- Sewa ${sewa.durasiHari} hari x ${formatRupiah(sewa.tarifHarian)} = ${formatRupiah(biayaArmada)}`
   );
   if (sewa.biayaTambahan > 0) {
-    lines.push(`- Biaya tambahan: ${formatRupiah(sewa.biayaTambahan)}`);
+    const extraLabel = sewa.keteranganTambahan
+      ? `Biaya tambahan (${sewa.keteranganTambahan})`
+      : "Biaya tambahan";
+    lines.push(`- ${extraLabel}: ${formatRupiah(sewa.biayaTambahan)}`);
   }
   if (sewa.diskonNominal > 0) {
     lines.push(`- Potongan: -${formatRupiah(sewa.diskonNominal)}`);
@@ -356,10 +644,12 @@ export function buildKontrakWhatsAppText(
   const pay = getKontrakPaymentBreakdown(kontrak);
   const mobilNama = armada?.nama ?? "Armada Fajar Trans";
   const platText = armada?.platNomor ? ` (${armada.platNomor})` : "";
+  const issued = formatWibDateAndTime(kontrak.createdAt || kontrak.updatedAt);
 
   const lines: string[] = [
     "*NOTA KONTRAK ARMADA — FAJAR TRANS MADIUN*",
     `Kode: ${kontrak.id}`,
+    `Terbit: ${issued.full}`,
     `Pihak Kontrak: ${kontrak.namaPihak}`,
   ];
   if (kontrak.picNama) {
@@ -436,6 +726,66 @@ export function generateKontrakId(
   return `KTR-${ym}-${String(maxNum + 1).padStart(3, "0")}`;
 }
 
+// === INVOICE SETTINGS ===
+
+export function saveInvoiceSettings(
+  data: RentalData,
+  input: InvoiceSettingsInput,
+  nowIso: string = new Date().toISOString()
+): ValidationResult<{ data: RentalData; settings: InvoiceSettings }> {
+  const companyName = sanitizeText(input.companyName, 121);
+  if (companyName.length < 2 || companyName.length > 120) {
+    return {
+      ok: false,
+      field: "companyName",
+      error: "Nama perusahaan minimal 2 karakter (maks. 120 karakter).",
+    };
+  }
+
+  const defaults = createDefaultInvoiceSettings(nowIso);
+  const nextSettings: InvoiceSettings = {
+    companyName,
+    companyTagline: sanitizeText(
+      input.companyTagline ?? defaults.companyTagline,
+      180
+    ),
+    companyAddress: sanitizeText(
+      input.companyAddress ?? defaults.companyAddress,
+      300
+    ),
+    companyPhone: sanitizeText(
+      input.companyPhone ?? defaults.companyPhone,
+      40
+    ),
+    companyEmail: sanitizeText(
+      input.companyEmail ?? defaults.companyEmail,
+      120
+    ),
+    companyNpwp: sanitizeText(input.companyNpwp ?? "", 50),
+    bankName: sanitizeText(input.bankName ?? "", 80),
+    bankAccountNumber: sanitizeText(input.bankAccountNumber ?? "", 60),
+    bankAccountHolder: sanitizeText(input.bankAccountHolder ?? "", 120),
+    signerName:
+      sanitizeText(input.signerName ?? "", 120) || defaults.signerName,
+    signerTitle:
+      sanitizeText(input.signerTitle ?? "", 120) || defaults.signerTitle,
+    invoiceNotes: sanitizeText(
+      input.invoiceNotes ?? defaults.invoiceNotes,
+      600
+    ),
+    paymentTerms: sanitizeText(
+      input.paymentTerms ?? defaults.paymentTerms,
+      600
+    ),
+    updatedAt: nowIso,
+  };
+
+  const next = cloneRentalData(data);
+  next.invoiceSettings = nextSettings;
+  next.updatedAt = nowIso;
+  return { ok: true, data: { data: next, settings: nextSettings } };
+}
+
 // === ARMADA CRUD ===
 
 export function saveArmada(
@@ -443,13 +793,17 @@ export function saveArmada(
   input: ArmadaInput,
   nowIso: string = new Date().toISOString()
 ): ValidationResult<{ data: RentalData; item: ArmadaItem }> {
-  const nama = (input.nama ?? "").trim();
-  const platNomor = (input.platNomor ?? "").trim().toUpperCase();
-  const catatan = (input.catatan ?? "").trim();
+  const nama = sanitizeText(input.nama, 121);
+  const platNomor = sanitizeText(input.platNomor ?? "", 24).toUpperCase();
+  const catatan = sanitizeText(input.catatan ?? "", 500);
   const tarifHarian = Math.round(Number(input.tarifHarian));
 
-  if (nama.length < 2) {
-    return { ok: false, field: "nama", error: "Nama mobil minimal 2 karakter." };
+  if (nama.length < 2 || nama.length > 120) {
+    return {
+      ok: false,
+      field: "nama",
+      error: "Nama mobil minimal 2 karakter (maks. 120 karakter).",
+    };
   }
   if (!VALID_KATEGORI.includes(input.kategori)) {
     return {
@@ -465,7 +819,7 @@ export function saveArmada(
       error: "Tipe layanan harus Lepas Kunci atau Dengan Supir.",
     };
   }
-  if (!Number.isFinite(tarifHarian) || tarifHarian <= 0) {
+  if (!Number.isFinite(tarifHarian) || tarifHarian <= 0 || tarifHarian > 100_000_000) {
     return {
       ok: false,
       field: "tarifHarian",
@@ -504,6 +858,14 @@ export function saveArmada(
       ? input.id.trim()
       : generateArmadaId(next);
 
+  if (!ENTITY_ID_RE.test(newId)) {
+    return {
+      ok: false,
+      field: "id",
+      error: "Format ID mobil tidak valid.",
+    };
+  }
+
   const created: ArmadaItem = {
     id: newId,
     nama,
@@ -529,9 +891,29 @@ export function toggleArmadaKondisi(
   if (!VALID_KONDISI.includes(kondisi)) {
     return { ok: false, error: "Kondisi mobil tidak valid." };
   }
-  const exists = data.armada.some((a) => a.id === armadaId);
-  if (!exists) {
+  const target = data.armada.find((a) => a.id === armadaId);
+  if (!target) {
     return { ok: false, error: "Mobil tidak ditemukan." };
+  }
+  if (kondisi === "Servis") {
+    const activeRental = data.sewa.find(
+      (s) => s.armadaId === armadaId && s.status === "Berjalan"
+    );
+    if (activeRental) {
+      return {
+        ok: false,
+        error: `${target.nama} sedang dipakai oleh ${activeRental.namaPenyewa}. Selesaikan sewa terlebih dahulu sebelum menandai Servis.`,
+      };
+    }
+    const activeContract = (data.kontrak ?? []).find(
+      (k) => k.armadaId === armadaId && k.status === "Aktif"
+    );
+    if (activeContract) {
+      return {
+        ok: false,
+        error: `${target.nama} sedang dalam kontrak aktif (${activeContract.namaPihak}). Selesaikan kontrak terlebih dahulu sebelum menandai Servis.`,
+      };
+    }
   }
   const next = cloneRentalData(data);
   next.armada = next.armada.map((a) =>
@@ -683,10 +1065,14 @@ export function saveSewa(
   input: SewaInput,
   nowIso: string = new Date().toISOString()
 ): ValidationResult<{ data: RentalData; item: SewaItem }> {
-  const namaPenyewa = (input.namaPenyewa ?? "").trim();
-  const noWa = (input.noWa ?? "").trim();
-  const tujuan = (input.tujuan ?? "").trim();
-  const catatan = (input.catatan ?? "").trim();
+  const namaPenyewa = sanitizeText(input.namaPenyewa, 150);
+  const instansiPenyewa = sanitizeText(input.instansiPenyewa ?? "", 180);
+  const alamatPenyewa = sanitizeText(input.alamatPenyewa ?? "", 300);
+  const noWa = sanitizeText(input.noWa ?? "", 32);
+  const keteranganTambahan = sanitizeText(input.keteranganTambahan ?? "", 200);
+  const metodeBayar = sanitizeText(input.metodeBayar ?? "", 60);
+  const tujuan = sanitizeText(input.tujuan ?? "", 200);
+  const catatan = sanitizeText(input.catatan ?? "", 500);
   const armada = data.armada.find((a) => a.id === input.armadaId);
 
   if (namaPenyewa.length < 2) {
@@ -773,16 +1159,30 @@ export function saveSewa(
   }
 
   const tarifHarian =
-    input.tarifHarian !== undefined && Number(input.tarifHarian) > 0
+    input.tarifHarian !== undefined &&
+    Number.isFinite(Number(input.tarifHarian)) &&
+    Number(input.tarifHarian) > 0
       ? Math.round(Number(input.tarifHarian))
       : armada.tarifHarian;
 
+  if (!Number.isFinite(tarifHarian) || tarifHarian <= 0 || tarifHarian > MAX_TARIF_HARIAN) {
+    return {
+      ok: false,
+      field: "tarifHarian",
+      error: "Tarif harian tidak valid (maksimal Rp 100.000.000).",
+    };
+  }
+
   const biayaTambahan = Math.round(Number(input.biayaTambahan ?? 0));
-  if (!Number.isFinite(biayaTambahan) || biayaTambahan < 0) {
+  if (
+    !Number.isFinite(biayaTambahan) ||
+    biayaTambahan < 0 ||
+    biayaTambahan > MAX_BIAYA_TAMBAHAN
+  ) {
     return {
       ok: false,
       field: "biayaTambahan",
-      error: "Biaya tambahan tidak boleh negatif.",
+      error: "Biaya tambahan tidak valid.",
     };
   }
 
@@ -812,7 +1212,6 @@ export function saveSewa(
   }
   const jumlahBayar = Math.min(cost.totalBiaya, jumlahBayarRaw);
 
-  // Cek bentrok jadwal untuk pesanan aktif (Booking / Berjalan)
   if (status === "Booking" || status === "Berjalan") {
     const contractConflict = findActiveContractConflict(
       data.kontrak ?? [],
@@ -857,6 +1256,8 @@ export function saveSewa(
       ...existing,
       armadaId: armada.id,
       namaPenyewa,
+      instansiPenyewa,
+      alamatPenyewa,
       noWa,
       tanggalMulai: input.tanggalMulai,
       jamMulai,
@@ -866,9 +1267,11 @@ export function saveSewa(
       tipeSewa: input.tipeSewa,
       tarifHarian: cost.tarifHarian,
       biayaTambahan: cost.biayaTambahan,
+      keteranganTambahan,
       diskonNominal: cost.diskonNominal,
       totalBiaya: cost.totalBiaya,
       jumlahBayar,
+      metodeBayar,
       status,
       tujuan,
       catatan,
@@ -884,10 +1287,16 @@ export function saveSewa(
       ? input.id.trim()
       : generateSewaId(next, input.tanggalMulai);
 
+  if (!ENTITY_ID_RE.test(newId)) {
+    return { ok: false, field: "id", error: "Format kode sewa tidak valid." };
+  }
+
   const created: SewaItem = {
     id: newId,
     armadaId: armada.id,
     namaPenyewa,
+    instansiPenyewa,
+    alamatPenyewa,
     noWa,
     tanggalMulai: input.tanggalMulai,
     jamMulai,
@@ -897,9 +1306,11 @@ export function saveSewa(
     tipeSewa: input.tipeSewa,
     tarifHarian: cost.tarifHarian,
     biayaTambahan: cost.biayaTambahan,
+    keteranganTambahan,
     diskonNominal: cost.diskonNominal,
     totalBiaya: cost.totalBiaya,
     jumlahBayar,
+    metodeBayar,
     status,
     tujuan,
     catatan,
@@ -972,10 +1383,12 @@ export function saveKontrak(
   input: KontrakInput,
   nowIso: string = new Date().toISOString()
 ): ValidationResult<{ data: RentalData; item: KontrakItem }> {
-  const namaPihak = (input.namaPihak ?? "").trim();
-  const picNama = (input.picNama ?? "").trim();
-  const noWa = (input.noWa ?? "").trim();
-  const catatan = (input.catatan ?? "").trim();
+  const namaPihak = sanitizeText(input.namaPihak, 180);
+  const alamatPihak = sanitizeText(input.alamatPihak ?? "", 300);
+  const picNama = sanitizeText(input.picNama ?? "", 120);
+  const noWa = sanitizeText(input.noWa ?? "", 32);
+  const metodeBayar = sanitizeText(input.metodeBayar ?? "", 60);
+  const catatan = sanitizeText(input.catatan ?? "", 500);
   const armada = data.armada.find((a) => a.id === input.armadaId);
 
   if (namaPihak.length < 2) {
@@ -1024,11 +1437,15 @@ export function saveKontrak(
   }
 
   const tarifBulanan = Math.round(Number(input.tarifBulanan));
-  if (!Number.isFinite(tarifBulanan) || tarifBulanan <= 0) {
+  if (
+    !Number.isFinite(tarifBulanan) ||
+    tarifBulanan <= 0 ||
+    tarifBulanan > MAX_TARIF_BULANAN
+  ) {
     return {
       ok: false,
       field: "tarifBulanan",
-      error: "Tarif kontrak per bulan harus lebih dari Rp 0.",
+      error: "Tarif kontrak per bulan harus lebih dari Rp 0 (maks. Rp 1.000.000.000).",
     };
   }
 
@@ -1091,6 +1508,7 @@ export function saveKontrak(
       ...existing,
       armadaId: armada.id,
       namaPihak,
+      alamatPihak,
       picNama,
       noWa,
       tanggalMulai: input.tanggalMulai,
@@ -1099,6 +1517,7 @@ export function saveKontrak(
       tarifBulanan,
       totalNilai,
       jumlahBayar,
+      metodeBayar,
       status,
       catatan,
       updatedAt: nowIso,
@@ -1115,10 +1534,15 @@ export function saveKontrak(
       ? input.id.trim()
       : generateKontrakId(next, input.tanggalMulai);
 
+  if (!ENTITY_ID_RE.test(newId)) {
+    return { ok: false, field: "id", error: "Format kode kontrak tidak valid." };
+  }
+
   const created: KontrakItem = {
     id: newId,
     armadaId: armada.id,
     namaPihak,
+    alamatPihak,
     picNama,
     noWa,
     tanggalMulai: input.tanggalMulai,
@@ -1127,6 +1551,7 @@ export function saveKontrak(
     tarifBulanan,
     totalNilai,
     jumlahBayar,
+    metodeBayar,
     status,
     catatan,
     createdAt: nowIso,
@@ -1513,6 +1938,8 @@ export function getKnownCustomers(sewaList: SewaItem[]): KnownCustomer[] {
     if (!prev) {
       map.set(key, {
         namaPenyewa: s.namaPenyewa,
+        instansiPenyewa: s.instansiPenyewa ?? "",
+        alamatPenyewa: s.alamatPenyewa ?? "",
         noWa: s.noWa,
         jumlahSewa: 1,
         terakhirSewa: s.tanggalMulai,
@@ -1522,6 +1949,8 @@ export function getKnownCustomers(sewaList: SewaItem[]): KnownCustomer[] {
       if (s.tanggalMulai > prev.terakhirSewa) {
         prev.terakhirSewa = s.tanggalMulai;
         if (s.noWa) prev.noWa = s.noWa;
+        if (s.instansiPenyewa) prev.instansiPenyewa = s.instansiPenyewa;
+        if (s.alamatPenyewa) prev.alamatPenyewa = s.alamatPenyewa;
       }
     }
   }
@@ -1530,7 +1959,7 @@ export function getKnownCustomers(sewaList: SewaItem[]): KnownCustomer[] {
   );
 }
 
-// === VALIDASI, BACKUP JSON, & EKSPOR CSV ===
+// === VALIDASI, BACKUP JSON (v2 & v3 compatible), & EKSPOR CSV ===
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -1557,8 +1986,43 @@ export function validateRentalData(value: unknown): ValidationResult<RentalData>
   }
 
   let rebuilt = createEmptyRentalData(
-    typeof value.updatedAt === "string" ? value.updatedAt : undefined
+    isValidIsoTimestamp(value.updatedAt) ? value.updatedAt : undefined
   );
+
+  if (isPlainObject(value.invoiceSettings)) {
+    const s = value.invoiceSettings;
+    const saved = saveInvoiceSettings(
+      rebuilt,
+      {
+        companyName: String(s.companyName ?? "Fajar Trans Madiun"),
+        companyTagline:
+          typeof s.companyTagline === "string" ? s.companyTagline : undefined,
+        companyAddress:
+          typeof s.companyAddress === "string" ? s.companyAddress : undefined,
+        companyPhone:
+          typeof s.companyPhone === "string" ? s.companyPhone : undefined,
+        companyEmail:
+          typeof s.companyEmail === "string" ? s.companyEmail : undefined,
+        companyNpwp: typeof s.companyNpwp === "string" ? s.companyNpwp : "",
+        bankName: typeof s.bankName === "string" ? s.bankName : "",
+        bankAccountNumber:
+          typeof s.bankAccountNumber === "string" ? s.bankAccountNumber : "",
+        bankAccountHolder:
+          typeof s.bankAccountHolder === "string" ? s.bankAccountHolder : "",
+        signerName: typeof s.signerName === "string" ? s.signerName : undefined,
+        signerTitle:
+          typeof s.signerTitle === "string" ? s.signerTitle : undefined,
+        invoiceNotes:
+          typeof s.invoiceNotes === "string" ? s.invoiceNotes : undefined,
+        paymentTerms:
+          typeof s.paymentTerms === "string" ? s.paymentTerms : undefined,
+      },
+      typeof s.updatedAt === "string" ? s.updatedAt : rebuilt.updatedAt
+    );
+    if (saved.ok) {
+      rebuilt = saved.data.data;
+    }
+  }
 
   const seenArmada = new Set<string>();
   for (let i = 0; i < value.armada.length; i += 1) {
@@ -1567,7 +2031,7 @@ export function validateRentalData(value: unknown): ValidationResult<RentalData>
       return { ok: false, error: `Data mobil baris ${i + 1} rusak.` };
     }
     const id = typeof row.id === "string" ? row.id.trim() : "";
-    if (!id || seenArmada.has(id)) {
+    if (!id || !ENTITY_ID_RE.test(id) || seenArmada.has(id)) {
       return {
         ok: false,
         error: `ID mobil baris ${i + 1} kosong atau duplikat.`,
@@ -1587,7 +2051,7 @@ export function validateRentalData(value: unknown): ValidationResult<RentalData>
         kondisi: (row.kondisi as ArmadaKondisi) ?? "Siap",
         catatan: String(row.catatan ?? ""),
       },
-      typeof row.createdAt === "string" ? row.createdAt : rebuilt.updatedAt
+      isValidIsoTimestamp(row.createdAt) ? row.createdAt : rebuilt.updatedAt
     );
     if (!res.ok) {
       return { ok: false, error: `Mobil '${id}': ${res.error}` };
@@ -1603,7 +2067,7 @@ export function validateRentalData(value: unknown): ValidationResult<RentalData>
       return { ok: false, error: `Data kontrak baris ${i + 1} rusak.` };
     }
     const id = typeof row.id === "string" ? row.id.trim() : "";
-    if (!id || seenKontrak.has(id)) {
+    if (!id || !ENTITY_ID_RE.test(id) || seenKontrak.has(id)) {
       return {
         ok: false,
         error: `Kode kontrak baris ${i + 1} kosong atau duplikat.`,
@@ -1617,6 +2081,7 @@ export function validateRentalData(value: unknown): ValidationResult<RentalData>
         id,
         armadaId: String(row.armadaId ?? ""),
         namaPihak: String(row.namaPihak ?? ""),
+        alamatPihak: String(row.alamatPihak ?? ""),
         picNama: String(row.picNama ?? ""),
         noWa: String(row.noWa ?? ""),
         tanggalMulai: String(row.tanggalMulai ?? ""),
@@ -1624,15 +2089,16 @@ export function validateRentalData(value: unknown): ValidationResult<RentalData>
         durasiBulan: Number(row.durasiBulan),
         tarifBulanan: Number(row.tarifBulanan),
         jumlahBayar: Number(row.jumlahBayar ?? 0),
+        metodeBayar: String(row.metodeBayar ?? ""),
         status: row.status as KontrakStatus,
         catatan: String(row.catatan ?? ""),
       },
-      typeof row.updatedAt === "string" ? row.updatedAt : rebuilt.updatedAt
+      isValidIsoTimestamp(row.updatedAt) ? row.updatedAt : rebuilt.updatedAt
     );
     if (!res.ok) {
       return { ok: false, error: `Kontrak '${id}': ${res.error}` };
     }
-    if (typeof row.createdAt === "string") {
+    if (isValidIsoTimestamp(row.createdAt)) {
       const idx = res.data.data.kontrak.findIndex((k) => k.id === id);
       if (idx >= 0) res.data.data.kontrak[idx].createdAt = row.createdAt;
     }
@@ -1646,7 +2112,7 @@ export function validateRentalData(value: unknown): ValidationResult<RentalData>
       return { ok: false, error: `Data sewa baris ${i + 1} rusak.` };
     }
     const id = typeof row.id === "string" ? row.id.trim() : "";
-    if (!id || seenSewa.has(id)) {
+    if (!id || !ENTITY_ID_RE.test(id) || seenSewa.has(id)) {
       return {
         ok: false,
         error: `Kode sewa baris ${i + 1} kosong atau duplikat.`,
@@ -1660,6 +2126,8 @@ export function validateRentalData(value: unknown): ValidationResult<RentalData>
         id,
         armadaId: String(row.armadaId ?? ""),
         namaPenyewa: String(row.namaPenyewa ?? ""),
+        instansiPenyewa: String(row.instansiPenyewa ?? ""),
+        alamatPenyewa: String(row.alamatPenyewa ?? ""),
         noWa: String(row.noWa ?? ""),
         tanggalMulai: String(row.tanggalMulai ?? ""),
         jamMulai:
@@ -1674,18 +2142,20 @@ export function validateRentalData(value: unknown): ValidationResult<RentalData>
         tipeSewa: row.tipeSewa as TipeSewa,
         tarifHarian: Number(row.tarifHarian),
         biayaTambahan: Number(row.biayaTambahan ?? 0),
+        keteranganTambahan: String(row.keteranganTambahan ?? ""),
         diskonNominal: Number(row.diskonNominal ?? 0),
         jumlahBayar: Number(row.jumlahBayar ?? 0),
+        metodeBayar: String(row.metodeBayar ?? ""),
         status: row.status as SewaStatus,
         tujuan: String(row.tujuan ?? ""),
         catatan: String(row.catatan ?? ""),
       },
-      typeof row.updatedAt === "string" ? row.updatedAt : rebuilt.updatedAt
+      isValidIsoTimestamp(row.updatedAt) ? row.updatedAt : rebuilt.updatedAt
     );
     if (!res.ok) {
       return { ok: false, error: `Sewa '${id}': ${res.error}` };
     }
-    if (typeof row.createdAt === "string") {
+    if (isValidIsoTimestamp(row.createdAt)) {
       const idx = res.data.data.sewa.findIndex((s) => s.id === id);
       if (idx >= 0) res.data.data.sewa[idx].createdAt = row.createdAt;
     }
@@ -1702,7 +2172,7 @@ export function serializeBackupJson(
   const snapshot = cloneRentalData(data);
   const envelope: BackupFileEnvelope = {
     app: "fajartrans-ops",
-    version: 2,
+    version: 3,
     exportedAt,
     checksum: computeChecksum(JSON.stringify(snapshot)),
     data: snapshot,
@@ -1711,6 +2181,9 @@ export function serializeBackupJson(
 }
 
 export function parseBackupJson(jsonText: string): ValidationResult<RentalData> {
+  if (jsonText.length > 5_000_000) {
+    return { ok: false, error: "Ukuran file cadangan terlalu besar (maks. 5 MB)." };
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(jsonText);
@@ -1724,6 +2197,22 @@ export function parseBackupJson(jsonText: string): ValidationResult<RentalData> 
     return { ok: false, error: "Isi file cadangan tidak sesuai format." };
   }
 
+  if (
+    parsed.app === "fajartrans-ops" &&
+    isPlainObject(parsed.data) &&
+    typeof parsed.checksum === "string" &&
+    parsed.checksum.trim().length === 8
+  ) {
+    const expectedChecksum = computeChecksum(JSON.stringify(parsed.data));
+    if (expectedChecksum !== parsed.checksum.trim().toUpperCase()) {
+      return {
+        ok: false,
+        error:
+          "Checksum file cadangan tidak cocok (file mungkin rusak atau telah dimodifikasi).",
+      };
+    }
+  }
+
   const candidate =
     parsed.app === "fajartrans-ops" && isPlainObject(parsed.data)
       ? parsed.data
@@ -1733,20 +2222,28 @@ export function parseBackupJson(jsonText: string): ValidationResult<RentalData> 
 }
 
 function escapeCsvCell(value: unknown): string {
-  const text = value === null || value === undefined ? "" : String(value);
+  let text = value === null || value === undefined ? "" : String(value);
+  // Mitigasi CSV / Excel Formula Injection (termasuk spasi/newline di depan)
+  if (/^[\s]*[=+\-@]|^[\t\r\n]/.test(text)) {
+    text = `'${text}`;
+  }
   if (/[",\r\n]/.test(text)) {
     return `"${text.replace(/"/g, '""')}"`;
   }
   return text;
 }
 
-export function exportSewaToCsv(data: RentalData): string {
+export function exportSewaToCsv(
+  data: RentalData,
+  bulanDipilih: string = "ALL"
+): string {
   const armadaMap = new Map(data.armada.map((a) => [a.id, a]));
   const headers = [
     "Jenis",
     "Kode",
     "Status",
     "Penyewa / Pihak Kontrak",
+    "Instansi / Kantor",
     "No WA",
     "Mobil",
     "Plat Nomor",
@@ -1760,16 +2257,23 @@ export function exportSewaToCsv(data: RentalData): string {
     "Sudah Dibayar (Rp)",
     "Sisa Tagihan (Rp)",
     "Status Bayar",
+    "Metode Bayar",
     "Tujuan / PIC",
     "Catatan",
   ];
 
-  const sortedSewa = [...data.sewa].sort((a, b) =>
-    b.tanggalMulai.localeCompare(a.tanggalMulai)
-  );
-  const sortedKontrak = [...(data.kontrak ?? [])].sort((a, b) =>
-    b.tanggalMulai.localeCompare(a.tanggalMulai)
-  );
+  const sortedSewa = [...data.sewa]
+    .filter(
+      (s) =>
+        bulanDipilih === "ALL" || s.tanggalMulai.slice(0, 7) === bulanDipilih
+    )
+    .sort((a, b) => b.tanggalMulai.localeCompare(a.tanggalMulai));
+  const sortedKontrak = [...(data.kontrak ?? [])]
+    .filter(
+      (k) =>
+        bulanDipilih === "ALL" || k.tanggalMulai.slice(0, 7) === bulanDipilih
+    )
+    .sort((a, b) => b.tanggalMulai.localeCompare(a.tanggalMulai));
 
   const lines = [headers.map(escapeCsvCell).join(",")];
   for (const s of sortedSewa) {
@@ -1781,6 +2285,7 @@ export function exportSewaToCsv(data: RentalData): string {
         s.id,
         s.status,
         s.namaPenyewa,
+        s.instansiPenyewa,
         s.noWa,
         arm?.nama ?? "",
         arm?.platNomor ?? "",
@@ -1794,6 +2299,7 @@ export function exportSewaToCsv(data: RentalData): string {
         pay.uangMasuk,
         pay.sisaTagihan,
         pay.status,
+        s.metodeBayar,
         s.tujuan,
         s.catatan,
       ]
@@ -1810,6 +2316,7 @@ export function exportSewaToCsv(data: RentalData): string {
         k.id,
         k.status,
         k.namaPihak,
+        k.namaPihak,
         k.noWa,
         arm?.nama ?? "",
         arm?.platNomor ?? "",
@@ -1823,6 +2330,7 @@ export function exportSewaToCsv(data: RentalData): string {
         pay.uangMasuk,
         pay.sisaTagihan,
         pay.status,
+        k.metodeBayar,
         k.picNama,
         k.catatan,
       ]

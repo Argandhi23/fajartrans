@@ -10,16 +10,21 @@ export default function PublicChrome({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const isInternalPanel = pathname === "/sim" || pathname.startsWith("/sim/");
+  const isInternalPanel =
+    pathname === "/admin" || pathname.startsWith("/admin/");
 
   if (isInternalPanel) {
-    return <main className="min-h-screen bg-[#F6F7F5]">{children}</main>;
+    return (
+      <main className="min-h-screen bg-[#F7F6F2] print:min-h-0 print:bg-white">
+        {children}
+      </main>
+    );
   }
 
   return (
     <>
       <Navbar />
-      <main className="grow bg-slate-50">{children}</main>
+      <main className="grow bg-white">{children}</main>
       <Footer />
     </>
   );

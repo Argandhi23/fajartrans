@@ -3,134 +3,187 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { companyInfo } from "@/lib/data";
-import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetHeader } from "@/components/ui/sheet";
-import { Menu, Home, Car, Info, Phone, ChevronRight } from "lucide-react";
+import {
+  Sheet,
+  SheetContent,
+  SheetTrigger,
+  SheetTitle,
+  SheetHeader,
+} from "@/components/ui/sheet";
+import { Menu, MessageCircle, ArrowUpRight } from "lucide-react";
+
+const NAV_LINKS = [
+  { name: "Beranda", path: "/" },
+  { name: "Armada", path: "/armada" },
+  { name: "Tentang Kami", path: "/tentang-kami" },
+  { name: "Kontak", path: "/kontak" },
+];
 
 export default function Navbar() {
+  const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
-  // Efek untuk mendeteksi scroll dan mengubah tampilan Navbar
   useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 20);
-    };
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
+    const onScroll = () => setScrolled(window.scrollY > 10);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const navLinks = [
-    { name: "Beranda", path: "/", icon: <Home className="w-[18px] h-[18px]" /> },
-    { name: "Armada", path: "/armada", icon: <Car className="w-[18px] h-[18px]" /> },
-    { name: "Tentang", path: "/tentang-kami", icon: <Info className="w-[18px] h-[18px]" /> },
-    { name: "Kontak", path: "/kontak", icon: <Phone className="w-[18px] h-[18px]" /> },
-  ];
-
   return (
-    <nav 
-      className={`no-print fixed top-0 z-50 w-full transition-all duration-500 ease-in-out
-        ${scrolled 
-          ? "bg-slate-950/70 backdrop-blur-xl border-b border-white/5 py-3 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)]" 
-          : "bg-transparent py-5" // Lebih tebal dan transparan saat di paling atas
-        }
-      `}
+    <header
+      className={`no-print sticky top-0 z-50 w-full transition-all duration-300 ${
+        scrolled
+          ? "bg-white/95 backdrop-blur-md border-b border-[#E8E7E3] shadow-[0_2px_16px_rgba(20,20,18,0.05)]"
+          : "bg-white/90 backdrop-blur-sm border-b border-[#F1F0EC]"
+      }`}
     >
-      <div className="max-w-7xl mx-auto flex items-center justify-between px-6 md:px-8">
-
-        {/* --- LOGO KIRI --- */}
-        <Link href="/" className="flex items-center gap-2.5 group">
-          <div className="relative w-10 h-10 md:w-11 md:h-11 transition-transform duration-500 group-hover:scale-105">
-            <Image src="/logo.png" alt="Fajar Trans Logo" fill className="object-contain" priority />
+      <div className="max-w-7xl mx-auto h-17 px-5 sm:px-8 flex items-center justify-between gap-4">
+        {/* Seamless Brand Logo — integrated directly into Navbar (no separate circle/box) */}
+        <Link href="/" className="flex items-center gap-2.5 group shrink-0">
+          <div className="relative w-9 h-9 sm:w-10 sm:h-10 transition-transform duration-300 ease-out group-hover:scale-[1.06] active:scale-95">
+            <Image
+              src="/logo.png"
+              alt="Logo Fajar Trans Madiun"
+              fill
+              sizes="40px"
+              className="object-contain"
+              priority
+            />
           </div>
-          <span className="text-xl md:text-2xl font-bold tracking-tight text-white transition-colors duration-300">
-            Fajar<span className="text-amber-500 font-extrabold">Trans</span>
-          </span>
+          <div className="leading-none">
+            <span className="font-display text-lg sm:text-[1.3rem] font-bold tracking-tight text-[#141412] block">
+              Fajar<span className="text-[#D9820B]">Trans</span>
+            </span>
+            <span className="text-[10.5px] font-medium text-[#6C6B66] tracking-wide">
+              Madiun
+            </span>
+          </div>
         </Link>
 
-        {/* --- MENU NAVIGASI (DESKTOP) --- */}
-        <div className="hidden lg:flex gap-1 items-center bg-white/5 backdrop-blur-md rounded-full px-2 py-1 border border-white/10">
-          {navLinks.map((link) => (
-            <Link 
-              key={link.name} 
-              href={link.path} 
-              className="relative px-5 py-2 text-[13px] font-medium text-slate-300 hover:text-amber-400 transition-colors group rounded-full hover:bg-white/5"
-            >
-              {link.name}
-            </Link>
-          ))}
-        </div>
+        {/* Desktop Navigation */}
+        <nav
+          aria-label="Navigasi utama"
+          className="hidden md:flex items-center gap-1"
+        >
+          {NAV_LINKS.map((link) => {
+            const active =
+              link.path === "/"
+                ? pathname === "/"
+                : pathname === link.path || pathname.startsWith(`${link.path}/`);
+            return (
+              <Link
+                key={link.path}
+                href={link.path}
+                className={`relative px-4 py-2 text-sm font-medium transition-colors duration-200 ${
+                  active
+                    ? "text-[#141412] font-semibold"
+                    : "text-[#595954] hover:text-[#141412]"
+                }`}
+              >
+                {link.name}
+                <span
+                  className={`absolute left-4 right-4 bottom-0.5 h-[2px] rounded-full bg-[#D9820B] transition-all duration-300 ease-out origin-left ${
+                    active ? "scale-x-100 opacity-100" : "scale-x-0 opacity-0"
+                  }`}
+                />
+              </Link>
+            );
+          })}
+        </nav>
 
-        {/* --- BAGIAN KANAN: CTA & MOBILE MENU --- */}
-        <div className="flex items-center gap-4">
-
-          {/* Tombol CTA Desktop (Lebih ramping) */}
-          <Button 
-            asChild 
-            className="hidden md:inline-flex rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-7 h-10 text-sm transition-all duration-300 hover:shadow-[0_0_20px_rgba(245,158,11,0.4)]"
+        {/* Right Action + Mobile Drawer */}
+        <div className="flex items-center gap-2.5">
+          <a
+            href={`https://wa.me/${companyInfo.whatsapp}?text=${encodeURIComponent("Halo Fajar Trans Madiun, saya ingin menanyakan ketersediaan sewa mobil.")}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden sm:inline-flex items-center gap-2 h-10 px-5 rounded-full bg-[#141412] hover:bg-[#D9820B] active:scale-[0.97] text-white text-sm font-semibold transition-all duration-200"
           >
-            <a href={`https://wa.me/${companyInfo.whatsapp}`} target="_blank" rel="noopener noreferrer">
-              Pesan Sekarang
-            </a>
-          </Button>
+            <MessageCircle className="w-4 h-4" />
+            <span>Pesan via WA</span>
+          </a>
 
-          {/* --- MOBILE MENU (HAMBURGER & SHEET) --- */}
           <Sheet open={isOpen} onOpenChange={setIsOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="lg:hidden text-slate-300 hover:text-white hover:bg-white/10 rounded-full w-10 h-10">
-                <Menu className="h-5 w-5" />
-                <span className="sr-only">Buka menu</span>
-              </Button>
+              <button
+                type="button"
+                aria-label="Buka menu navigasi"
+                className="md:hidden h-10 w-10 rounded-xl border border-[#E8E7E3] bg-white text-[#141412] flex items-center justify-center hover:bg-[#F6F6F4] active:scale-95 transition-all cursor-pointer"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
             </SheetTrigger>
 
-            <SheetContent side="right" className="w-full sm:w-[350px] bg-slate-950/95 backdrop-blur-2xl border-l border-white/10 text-white p-0">
-              
-              {/* Header Mobile Menu */}
-              <SheetHeader className="p-6 border-b border-white/5 text-left flex flex-row items-center gap-3 space-y-0">
-                <div className="relative w-10 h-10 shrink-0">
-                  <Image src="/logo.png" alt="Fajar Trans Logo" fill className="object-contain" />
+            <SheetContent
+              side="right"
+              className="w-[300px] sm:w-[340px] bg-white border-l border-[#E8E7E3] p-0 flex flex-col"
+            >
+              <SheetHeader className="px-6 py-5 border-b border-[#EFECE6] text-left flex flex-row items-center gap-2.5 space-y-0">
+                <div className="relative w-9 h-9 shrink-0">
+                  <Image
+                    src="/logo.png"
+                    alt="Fajar Trans Logo"
+                    fill
+                    sizes="36px"
+                    className="object-contain"
+                  />
                 </div>
-                <SheetTitle className="text-xl font-bold tracking-tight text-white m-0">
-                  Fajar<span className="text-amber-500 font-extrabold">Trans</span>
+                <SheetTitle className="font-display text-lg font-bold text-[#141412] m-0">
+                  Fajar<span className="text-[#D9820B]">Trans</span>
                 </SheetTitle>
               </SheetHeader>
 
-              {/* List Menu Mobile */}
-              <div className="flex flex-col p-4 space-y-2 mt-4">
-                {navLinks.map((link) => (
-                  <Link 
-                    key={link.name} 
-                    href={link.path} 
-                    onClick={() => setIsOpen(false)}
-                    className="flex items-center justify-between group p-4 rounded-2xl hover:bg-amber-500/10 border border-transparent hover:border-amber-500/20 transition-all duration-300"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center text-slate-400 group-hover:text-amber-500 group-hover:bg-amber-500/20 transition-colors">
-                        {link.icon}
-                      </div>
-                      <span className="text-base font-medium text-slate-300 group-hover:text-white transition-colors">
-                        {link.name}
-                      </span>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-amber-500 group-hover:translate-x-1 transition-all" />
-                  </Link>
-                ))}
-              </div>
-                
-              {/* Bottom CTA Mobile */}
-              <div className="absolute bottom-0 left-0 w-full p-6 bg-linear-to-t from-slate-950 to-transparent">
-                <Button asChild className="w-full rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold h-14 text-base shadow-[0_10px_30px_-10px_rgba(245,158,11,0.5)]">
-                  <a href={`https://wa.me/${companyInfo.whatsapp}`} target="_blank" rel="noopener noreferrer">
-                    Hubungi via WhatsApp
-                  </a>
-                </Button>
+              <div className="flex-1 p-4 space-y-1">
+                {NAV_LINKS.map((link) => {
+                  const active =
+                    link.path === "/"
+                      ? pathname === "/"
+                      : pathname === link.path ||
+                        pathname.startsWith(`${link.path}/`);
+                  return (
+                    <Link
+                      key={link.path}
+                      href={link.path}
+                      onClick={() => setIsOpen(false)}
+                      className={`flex items-center justify-between px-4 py-3.5 rounded-xl text-sm font-semibold transition-all active:scale-[0.98] ${
+                        active
+                          ? "bg-[#FEF5E4] text-[#965500]"
+                          : "text-[#3B3B37] hover:bg-[#F6F6F4]"
+                      }`}
+                    >
+                      <span>{link.name}</span>
+                      <ArrowUpRight
+                        className={`w-4 h-4 ${
+                          active ? "text-[#D9820B]" : "text-[#8C8B85]"
+                        }`}
+                      />
+                    </Link>
+                  );
+                })}
               </div>
 
+              <div className="p-5 border-t border-[#EFECE6] bg-[#FAFAFA]">
+                <a
+                  href={`https://wa.me/${companyInfo.whatsapp}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full h-12 rounded-xl bg-[#D9820B] hover:bg-[#BF7006] active:scale-[0.98] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  Hubungi via WhatsApp
+                </a>
+                <p className="text-[11px] text-[#7A7973] text-center mt-2.5">
+                  Layanan 24 jam · Garasi Tempursari, Madiun
+                </p>
+              </div>
             </SheetContent>
           </Sheet>
         </div>
       </div>
-    </nav>
+    </header>
   );
 }

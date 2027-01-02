@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -11,20 +11,21 @@ import {
   deleteKontrak,
   deleteSewa,
   importCatalogArmada,
-  parseBackupJson,
   recordKontrakPayment,
   recordSewaPayment,
   saveArmada,
+  saveInvoiceSettings,
   saveKontrak,
   saveSewa,
   toggleArmadaKondisi,
   updateKontrakStatus,
   updateSewaStatus,
   validateRentalData,
-} from "@/lib/sim";
+} from "@/lib/admin";
 import type {
   ArmadaInput,
   ArmadaKondisi,
+  InvoiceSettingsInput,
   KontrakInput,
   KontrakStatus,
   RentalData,
@@ -32,12 +33,13 @@ import type {
   SewaItem,
   SewaStatus,
   StorageMode,
-} from "@/lib/sim";
+} from "@/lib/admin";
 import BerandaSection from "./BerandaSection";
 import SewaSection from "./SewaSection";
 import KontrakSection from "./KontrakSection";
 import ArmadaSection from "./ArmadaSection";
 import RekapSection from "./RekapSection";
+import PengaturanSection from "./PengaturanSection";
 import {
   AlertCircle,
   BarChart3,
@@ -48,12 +50,19 @@ import {
   FileText,
   Home,
   LogOut,
+  Settings2,
 } from "lucide-react";
 
-const LOCAL_STORAGE_KEY = "fajartrans-ops-v2";
-const EMPTY_SERVER_SNAPSHOT: RentalData = createEmptyRentalData(
+const AUTO_SYNC_INTERVAL_MS = 30_000;
+const AUTO_SYNC_MIN_GAP_MS = 8_000;
+
+const LOCAL_STORAGE_KEY = "fajartrans-ops-v3";
+const LEGACY_LOCAL_STORAGE_KEY = "fajartrans-ops-v2";
+const SEEDED_SERVER_SNAPSHOT: RentalData = importCatalogArmada(
+  createEmptyRentalData("1970-01-01T00:00:00.000Z"),
+  carList,
   "1970-01-01T00:00:00.000Z"
-);
+).data;
 
 let localCache: RentalData | null = null;
 const localListeners = new Set<() => void>();
@@ -68,11 +77,30 @@ function subscribeLocalStore(listener: () => void) {
 function readLocalStore(): RentalData {
   if (localCache) return localCache;
   try {
-    const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(LOCAL_STORAGE_KEY) ||
+      window.localStorage.getItem(LEGACY_LOCAL_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
       const valid = validateRentalData(parsed);
       if (valid.ok) {
+        if (
+          valid.data.armada.length === 0 &&
+          valid.data.sewa.length === 0 &&
+          valid.data.kontrak.length === 0
+        ) {
+          const synced = importCatalogArmada(valid.data, carList).data;
+          localCache = synced;
+          try {
+            window.localStorage.setItem(
+              LOCAL_STORAGE_KEY,
+              JSON.stringify(synced)
+            );
+          } catch {
+            // Abaikan error penyimpanan lokal
+          }
+          return localCache;
+        }
         localCache = valid.data;
         return localCache;
       }
@@ -80,12 +108,12 @@ function readLocalStore(): RentalData {
   } catch {
     // Abaikan jika localStorage tidak tersedia atau rusak
   }
-  localCache = createEmptyRentalData();
+  localCache = importCatalogArmada(createEmptyRentalData(), carList).data;
   return localCache;
 }
 
 function getServerFallback(): RentalData {
-  return EMPTY_SERVER_SNAPSHOT;
+  return SEEDED_SERVER_SNAPSHOT;
 }
 
 function writeLocalStore(next: RentalData) {
@@ -100,7 +128,7 @@ function writeLocalStore(next: RentalData) {
   }
 }
 
-type TabId = "beranda" | "sewa" | "kontrak" | "armada" | "rekap";
+type TabId = "beranda" | "sewa" | "kontrak" | "armada" | "rekap" | "pengaturan";
 
 interface AuthenticatedUser {
   username: string;
@@ -108,7 +136,7 @@ interface AuthenticatedUser {
   role: string;
 }
 
-const NAV_ITEMS: Array<{
+const DESKTOP_NAV_ITEMS: Array<{
   id: TabId;
   label: string;
   icon: typeof Home;
@@ -118,9 +146,12 @@ const NAV_ITEMS: Array<{
   { id: "kontrak", label: "Kontrak", icon: FileText },
   { id: "armada", label: "Armada", icon: Car },
   { id: "rekap", label: "Rekap", icon: BarChart3 },
+  { id: "pengaturan", label: "Pengaturan Invoice", icon: Settings2 },
 ];
 
-export default function SimPortalClient({
+const MOBILE_NAV_ITEMS = DESKTOP_NAV_ITEMS.slice(0, 5);
+
+export default function AdminPortalClient({
   user,
   storageMode,
   initialServerData,
@@ -149,10 +180,87 @@ export default function SimPortalClient({
   );
   const [loggingOut, setLoggingOut] = useState(false);
 
+  const busyRef = useRef(false);
+  const syncInFlightRef = useRef(false);
+  const mutationSeqRef = useRef(0);
+  const lastSyncAtRef = useRef(0);
+
   const data = storageMode === "supabase" ? cloudData : localData;
 
   const showOk = (text: string) => setToast({ type: "ok", text });
   const showErr = (text: string) => setToast({ type: "error", text });
+
+  const syncCloudSilently = useCallback(
+    async (force: boolean = false) => {
+      if (storageMode !== "supabase") return;
+      if (busyRef.current || syncInFlightRef.current) return;
+      const now = Date.now();
+      if (!force && now - lastSyncAtRef.current < AUTO_SYNC_MIN_GAP_MS) return;
+
+      syncInFlightRef.current = true;
+      lastSyncAtRef.current = now;
+      const seqAtStart = mutationSeqRef.current;
+
+      try {
+        const res = await fetch("/api/admin", { cache: "no-store" });
+        if (res.status === 401) {
+          router.refresh();
+          return;
+        }
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          ok?: boolean;
+          data?: RentalData;
+        };
+        if (
+          json.ok &&
+          json.data &&
+          seqAtStart === mutationSeqRef.current &&
+          !busyRef.current
+        ) {
+          setCloudData(json.data);
+        }
+      } catch {
+        // Sinkronisasi latar belakang hening — coba lagi pada siklus berikutnya
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    },
+    [storageMode, router]
+  );
+
+  useEffect(() => {
+    if (storageMode !== "supabase") return;
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void syncCloudSilently(false);
+      }
+    };
+    const handleFocus = () => {
+      void syncCloudSilently(false);
+    };
+    const handleOnline = () => {
+      void syncCloudSilently(true);
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void syncCloudSilently(false);
+      }
+    }, AUTO_SYNC_INTERVAL_MS);
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", handleFocus);
+    window.addEventListener("online", handleOnline);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [storageMode, syncCloudSilently]);
 
   const callCloudApi = async (
     payload: Record<string, unknown>
@@ -162,9 +270,11 @@ export default function SimPortalClient({
     addedCount?: number;
     error?: string;
   }> => {
+    mutationSeqRef.current += 1;
+    busyRef.current = true;
     setBusy(true);
     try {
-      const res = await fetch("/api/sim", {
+      const res = await fetch("/api/admin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -175,40 +285,33 @@ export default function SimPortalClient({
         addedCount?: number;
         error?: string;
       };
+      if (res.status === 401) {
+        router.refresh();
+        return { ok: false, error: "Sesi berakhir. Silakan masuk ulang." };
+      }
+      if (res.status === 409) {
+        busyRef.current = false;
+        void syncCloudSilently(true);
+        return {
+          ok: false,
+          error:
+            json.error ??
+            "Data berubah dari perangkat lain. Data terbaru telah dimuat ulang.",
+        };
+      }
       if (!res.ok || !json.ok || !json.data) {
         return {
           ok: false,
           error: json.error ?? "Gagal menyimpan perubahan ke database.",
         };
       }
+      lastSyncAtRef.current = Date.now();
       setCloudData(json.data);
       return { ok: true, data: json.data, addedCount: json.addedCount };
     } catch {
       return { ok: false, error: "Tidak dapat terhubung ke server." };
     } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRefreshCloud = async () => {
-    if (storageMode !== "supabase") return;
-    setBusy(true);
-    try {
-      const res = await fetch("/api/sim", { cache: "no-store" });
-      const json = (await res.json()) as {
-        ok?: boolean;
-        data?: RentalData;
-        error?: string;
-      };
-      if (!res.ok || !json.ok || !json.data) {
-        showErr(json.error ?? "Gagal memuat ulang data.");
-        return;
-      }
-      setCloudData(json.data);
-      showOk("Data berhasil dimuat ulang dari database cloud.");
-    } catch {
-      showErr("Tidak dapat terhubung ke server.");
-    } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -440,35 +543,22 @@ export default function SimPortalClient({
     showOk("Catatan kontrak dihapus.");
   };
 
-  const handleRestoreBackup = async (
-    jsonText: string
+  const handleSaveInvoiceSettings = async (
+    input: InvoiceSettingsInput
   ): Promise<{ ok: boolean; error?: string }> => {
     if (storageMode === "supabase") {
       const res = await callCloudApi({
-        action: "restore-backup",
-        backupJson: jsonText,
+        action: "save-invoice-settings",
+        input,
       });
-      if (res.ok) showOk("Data cadangan berhasil dipulihkan.");
+      if (res.ok) showOk("Pengaturan invoice & rekening berhasil disimpan.");
       return { ok: res.ok, error: res.error };
     }
-    const parsed = parseBackupJson(jsonText);
-    if (!parsed.ok) return { ok: false, error: parsed.error };
-    writeLocalStore(parsed.data);
-    showOk(
-      `Cadangan dipulihkan (${parsed.data.armada.length} mobil, ${parsed.data.sewa.length} sewa, ${parsed.data.kontrak.length} kontrak).`
-    );
+    const res = saveInvoiceSettings(data, input);
+    if (!res.ok) return { ok: false, error: res.error };
+    writeLocalStore(res.data.data);
+    showOk("Pengaturan invoice & rekening berhasil disimpan.");
     return { ok: true };
-  };
-
-  const handleResetAll = async () => {
-    if (storageMode === "supabase") {
-      const res = await callCloudApi({ action: "reset-all" });
-      if (res.ok) showOk("Semua data dikosongkan ke 0.");
-      else if (res.error) showErr(res.error);
-      return;
-    }
-    writeLocalStore(createEmptyRentalData());
-    showOk("Semua data dikosongkan ke 0.");
   };
 
   const handleSelectTab = (tab: TabId) => {
@@ -479,42 +569,54 @@ export default function SimPortalClient({
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
-      await fetch("/api/sim/auth", { method: "DELETE" });
+      await fetch("/api/admin/auth", { method: "DELETE" });
     } finally {
       router.refresh();
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F7F5] text-[#181A17] flex flex-col md:flex-row print:block print:bg-white">
+    <div className="min-h-screen bg-[#F7F6F2] text-[#1A1916] flex flex-col md:flex-row print:min-h-0 print:block print:bg-white">
       {/* Header Mobile */}
-      <header className="no-print md:hidden sticky top-0 z-30 h-14 bg-white border-b border-[#E5E7E3] px-4 flex items-center justify-between">
+      <header className="no-print md:hidden sticky top-0 z-30 h-14 bg-white border-b border-[#E6E3DC] px-4 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="relative w-7 h-7 shrink-0">
+          <div className="relative w-8 h-8 shrink-0">
             <Image
               src="/logo.png"
               alt="Fajar Trans"
               fill
+              sizes="32px"
               className="object-contain"
-              priority
             />
           </div>
-          <span className="text-sm font-semibold text-[#181A17]">
-            Fajar Trans
+          <span className="text-sm font-semibold text-[#1A1916]">
+            Admin Fajar Trans
           </span>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => handleSelectTab("pengaturan")}
+            aria-label="Pengaturan Invoice"
+            className={`p-1.5 rounded-lg cursor-pointer ${
+              activeTab === "pengaturan"
+                ? "bg-[#FEF8EC] text-[#C27200]"
+                : "text-[#615F58] hover:text-[#1A1916]"
+            }`}
+          >
+            <Settings2 className="w-4 h-4" />
+          </button>
           <Link
             href="/"
-            className="text-xs text-[#5C615A] hover:text-[#181A17]"
+            className="text-xs text-[#615F58] hover:text-[#1A1916]"
           >
-            Website
+            Web
           </Link>
           <button
             type="button"
             onClick={handleLogout}
             disabled={loggingOut}
-            className="text-xs font-medium text-[#5C615A] hover:text-red-700 inline-flex items-center gap-1 cursor-pointer"
+            className="text-xs font-medium text-[#615F58] hover:text-red-700 inline-flex items-center gap-1 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             Keluar
@@ -522,30 +624,30 @@ export default function SimPortalClient({
         </div>
       </header>
 
-      {/* Sidebar Desktop (5 menu) */}
-      <aside className="no-print hidden md:flex md:flex-col w-56 shrink-0 bg-white border-r border-[#E5E7E3] sticky top-0 h-screen">
-        <div className="h-16 px-5 border-b border-[#ECEEE9] flex items-center gap-2.5">
-          <div className="relative w-8 h-8 shrink-0">
+      {/* Sidebar Desktop */}
+      <aside className="no-print hidden md:flex md:flex-col w-60 shrink-0 bg-white border-r border-[#E6E3DC] sticky top-0 h-screen">
+        <div className="h-16 px-5 border-b border-[#EEECE6] flex items-center gap-3">
+          <div className="relative w-9 h-9 shrink-0">
             <Image
               src="/logo.png"
               alt="Fajar Trans"
               fill
+              sizes="36px"
               className="object-contain"
-              priority
             />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-[#181A17] leading-tight truncate">
+            <p className="text-sm font-semibold text-[#1A1916] leading-tight truncate">
               Fajar Trans
             </p>
-            <p className="text-[11px] text-[#6B7068] truncate">
-              Operasional Rental
+            <p className="text-[11px] text-[#7A786F] truncate">
+              Admin Operasional
             </p>
           </div>
         </div>
 
         <nav className="flex-1 p-3 space-y-1">
-          {NAV_ITEMS.map((item) => {
+          {DESKTOP_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
@@ -555,40 +657,40 @@ export default function SimPortalClient({
                 onClick={() => handleSelectTab(item.id)}
                 className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm transition-colors cursor-pointer ${
                   active
-                    ? "bg-[#F6F7F5] text-[#181A17] font-medium"
-                    : "text-[#5C615A] hover:bg-[#FAFBF9] hover:text-[#181A17]"
+                    ? "bg-[#FEF8EC] text-[#1A1916] font-semibold"
+                    : "text-[#615F58] hover:bg-[#FAF9F6] hover:text-[#1A1916]"
                 }`}
               >
                 <Icon
                   className={`w-4 h-4 shrink-0 ${
-                    active ? "text-[#C97A00]" : "text-[#8A9086]"
+                    active ? "text-[#C27200]" : "text-[#8A8880]"
                   }`}
                 />
-                <span>{item.label}</span>
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="p-3 border-t border-[#ECEEE9] space-y-1">
+        <div className="p-3 border-t border-[#EEECE6] space-y-1">
           <div className="px-3 py-1.5 mb-1">
-            <p className="text-xs font-medium text-[#181A17] truncate">
+            <p className="text-xs font-medium text-[#1A1916] truncate">
               {user.name}
             </p>
-            <p className="text-[11px] text-[#6B7068] truncate">{user.role}</p>
+            <p className="text-[11px] text-[#7A786F] truncate">{user.role}</p>
           </div>
           <Link
             href="/"
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-[#5C615A] hover:bg-[#F6F7F5] hover:text-[#181A17]"
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-[#615F58] hover:bg-[#F7F6F2] hover:text-[#1A1916]"
           >
-            <ExternalLink className="w-3.5 h-3.5 text-[#8A9086]" />
+            <ExternalLink className="w-3.5 h-3.5 text-[#8A8880]" />
             Lihat Website
           </Link>
           <button
             type="button"
             onClick={handleLogout}
             disabled={loggingOut}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-[#5C615A] hover:bg-red-50 hover:text-red-700 cursor-pointer"
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-[#615F58] hover:bg-red-50 hover:text-red-700 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             {loggingOut ? "Keluar..." : "Keluar"}
@@ -604,7 +706,7 @@ export default function SimPortalClient({
               className={`no-print mb-5 rounded-xl border px-4 py-3 flex items-center justify-between gap-3 text-xs ${
                 toast.type === "error"
                   ? "bg-red-50 border-red-200 text-red-800"
-                  : "bg-white border-[#E5E7E3] text-[#181A17]"
+                  : "bg-white border-[#E6E3DC] text-[#1A1916]"
               }`}
             >
               <div className="flex items-center gap-2">
@@ -618,7 +720,7 @@ export default function SimPortalClient({
               <button
                 type="button"
                 onClick={() => setToast(null)}
-                className="text-xs font-medium text-[#6B7068] hover:text-[#181A17] cursor-pointer shrink-0"
+                className="text-xs font-medium text-[#7A786F] hover:text-[#1A1916] cursor-pointer shrink-0"
               >
                 Tutup
               </button>
@@ -646,6 +748,7 @@ export default function SimPortalClient({
               busy={busy}
               initialOpenCreate={openCreateOnMount}
               onGoToArmada={() => handleSelectTab("armada")}
+              onGoToSettings={() => handleSelectTab("pengaturan")}
               onSaveSewa={handleSaveSewa}
               onUpdateStatus={handleUpdateSewaStatus}
               onRecordPayment={handleRecordPayment}
@@ -658,6 +761,7 @@ export default function SimPortalClient({
               data={data}
               busy={busy}
               onGoToArmada={() => handleSelectTab("armada")}
+              onGoToSettings={() => handleSelectTab("pengaturan")}
               onSaveKontrak={handleSaveKontrak}
               onUpdateStatus={handleUpdateKontrakStatus}
               onRecordPayment={handleRecordKontrakPayment}
@@ -676,25 +780,25 @@ export default function SimPortalClient({
             />
           )}
 
-          {activeTab === "rekap" && (
-            <RekapSection
-              data={data}
-              storageMode={storageMode}
+          {activeTab === "rekap" && <RekapSection data={data} />}
+
+          {activeTab === "pengaturan" && (
+            <PengaturanSection
+              key={data.invoiceSettings.updatedAt}
+              settings={data.invoiceSettings}
               busy={busy}
-              onRestoreBackup={handleRestoreBackup}
-              onResetAll={handleResetAll}
-              onRefreshCloud={handleRefreshCloud}
+              onSaveSettings={handleSaveInvoiceSettings}
             />
           )}
         </div>
       </div>
 
-      {/* Bottom Navigation Bar Mobile (5 menu) */}
+      {/* Bottom Navigation Bar Mobile (5 menu utama) */}
       <nav
         aria-label="Navigasi utama"
-        className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E5E7E3] grid grid-cols-5 h-16"
+        className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E6E3DC] grid grid-cols-5 h-16"
       >
-        {NAV_ITEMS.map((item) => {
+        {MOBILE_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
           return (
@@ -703,12 +807,12 @@ export default function SimPortalClient({
               type="button"
               onClick={() => handleSelectTab(item.id)}
               className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
-                active ? "text-[#181A17]" : "text-[#7A8077]"
+                active ? "text-[#1A1916]" : "text-[#7A786F]"
               }`}
             >
               <Icon
                 className={`w-5 h-5 ${
-                  active ? "text-[#C97A00]" : "text-[#8A9086]"
+                  active ? "text-[#C27200]" : "text-[#8A8880]"
                 }`}
               />
               <span>{item.label}</span>

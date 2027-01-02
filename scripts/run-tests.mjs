@@ -13,10 +13,10 @@ fs.rmSync(outDir, { recursive: true, force: true });
 
 const filesToCompile = [
   ...fs
-    .readdirSync(path.join(rootDir, "src", "lib", "sim"))
-    .filter((f) => f.endsWith(".ts"))
-    .map((f) => path.join(rootDir, "src", "lib", "sim", f)),
-  path.join(rootDir, "tests", "sim.test.ts"),
+    .readdirSync(path.join(rootDir, "src", "lib", "admin"))
+    .filter((f) => f.endsWith(".ts") && f !== "invoice-pdf.ts" && f !== "http.ts")
+    .map((f) => path.join(rootDir, "src", "lib", "admin", f)),
+  path.join(rootDir, "tests", "admin.test.ts"),
 ];
 
 const compilerOptions = {
@@ -50,7 +50,7 @@ if (diagnostics.length > 0) {
   process.exit(1);
 }
 
-const testFile = path.join(outDir, "tests", "sim.test.js");
+const testFile = path.join(outDir, "tests", "admin.test.js");
 const runResult = spawnSync(process.execPath, ["--test", testFile], {
   stdio: "inherit",
 });

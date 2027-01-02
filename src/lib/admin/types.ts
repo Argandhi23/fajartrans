@@ -22,6 +22,8 @@ export interface SewaItem {
   id: string;
   armadaId: string;
   namaPenyewa: string;
+  instansiPenyewa: string;
+  alamatPenyewa: string;
   noWa: string;
   tanggalMulai: string; // YYYY-MM-DD
   jamMulai: string; // HH:MM
@@ -31,9 +33,11 @@ export interface SewaItem {
   tipeSewa: TipeSewa;
   tarifHarian: number;
   biayaTambahan: number;
+  keteranganTambahan: string;
   diskonNominal: number;
   totalBiaya: number;
   jumlahBayar: number;
+  metodeBayar: string;
   status: SewaStatus;
   tujuan: string;
   catatan: string;
@@ -45,6 +49,7 @@ export interface KontrakItem {
   id: string;
   armadaId: string;
   namaPihak: string;
+  alamatPihak: string;
   picNama: string;
   noWa: string;
   tanggalMulai: string; // YYYY-MM-DD
@@ -53,18 +58,53 @@ export interface KontrakItem {
   tarifBulanan: number;
   totalNilai: number;
   jumlahBayar: number;
+  metodeBayar: string;
   status: KontrakStatus;
   catatan: string;
   createdAt: string;
   updatedAt: string;
 }
 
+export interface InvoiceSettings {
+  companyName: string;
+  companyTagline: string;
+  companyAddress: string;
+  companyPhone: string;
+  companyEmail: string;
+  companyNpwp: string;
+  bankName: string;
+  bankAccountNumber: string;
+  bankAccountHolder: string;
+  signerName: string;
+  signerTitle: string;
+  invoiceNotes: string;
+  paymentTerms: string;
+  updatedAt: string;
+}
+
+export interface InvoiceSettingsInput {
+  companyName: string;
+  companyTagline?: string;
+  companyAddress?: string;
+  companyPhone?: string;
+  companyEmail?: string;
+  companyNpwp?: string;
+  bankName?: string;
+  bankAccountNumber?: string;
+  bankAccountHolder?: string;
+  signerName?: string;
+  signerTitle?: string;
+  invoiceNotes?: string;
+  paymentTerms?: string;
+}
+
 export interface RentalData {
-  version: 2;
+  version: 3;
   updatedAt: string;
   armada: ArmadaItem[];
   sewa: SewaItem[];
   kontrak: KontrakItem[];
+  invoiceSettings: InvoiceSettings;
 }
 
 export interface ArmadaInput {
@@ -82,6 +122,8 @@ export interface SewaInput {
   id?: string;
   armadaId: string;
   namaPenyewa: string;
+  instansiPenyewa?: string;
+  alamatPenyewa?: string;
   noWa?: string;
   tanggalMulai: string;
   jamMulai?: string;
@@ -90,8 +132,10 @@ export interface SewaInput {
   tipeSewa: TipeSewa;
   tarifHarian?: number;
   biayaTambahan?: number;
+  keteranganTambahan?: string;
   diskonNominal?: number;
   jumlahBayar?: number;
+  metodeBayar?: string;
   status?: SewaStatus;
   tujuan?: string;
   catatan?: string;
@@ -101,6 +145,7 @@ export interface KontrakInput {
   id?: string;
   armadaId: string;
   namaPihak: string;
+  alamatPihak?: string;
   picNama?: string;
   noWa?: string;
   tanggalMulai: string;
@@ -108,6 +153,7 @@ export interface KontrakInput {
   durasiBulan: number;
   tarifBulanan: number;
   jumlahBayar?: number;
+  metodeBayar?: string;
   status?: KontrakStatus;
   catatan?: string;
 }
@@ -227,14 +273,59 @@ export interface RecapReport {
 
 export interface KnownCustomer {
   namaPenyewa: string;
+  instansiPenyewa: string;
+  alamatPenyewa: string;
   noWa: string;
   jumlahSewa: number;
   terakhirSewa: string;
 }
 
+export interface InvoiceLineItem {
+  no: number;
+  deskripsi: string;
+  subDeskripsi?: string;
+  qtyLabel: string;
+  hargaSatuan: number;
+  jumlah: number;
+}
+
+export interface InvoiceDocumentModel {
+  kind: "sewa" | "kontrak";
+  kodeNota: string;
+  nomorInvoice: string;
+  tanggalTerbit: string; // formatted e.g. "2 Jan 2027"
+  jamTerbit: string; // formatted e.g. "23:09 WIB"
+  jatuhTempo: string;
+  statusBayar: PembayaranStatus;
+  statusTransaksi: string;
+  pelangganNama: string;
+  pelangganInstansi: string;
+  pelangganPic: string;
+  pelangganAlamat: string;
+  pelangganWa: string;
+  armadaNama: string;
+  armadaPlat: string;
+  paketLabel: string;
+  jadwalMulai: string;
+  jadwalSelesai: string;
+  durasiLabel: string;
+  tujuan: string;
+  metodeBayar: string;
+  catatan: string;
+  items: InvoiceLineItem[];
+  subtotal: number;
+  diskonNominal: number;
+  totalTagihan: number;
+  sudahDibayar: number;
+  sisaTagihan: number;
+  terbilang: string;
+  settings: InvoiceSettings;
+  filename: string;
+}
+
 export interface BackupFileEnvelope {
   app: "fajartrans-ops";
-  version: 2;
+  version: 2 | 3;
   exportedAt: string;
   checksum: string;
   data: RentalData;

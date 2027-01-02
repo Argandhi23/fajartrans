@@ -1,113 +1,83 @@
 import Image from "next/image";
 import { Car } from "@/types";
 import { formatRupiah, companyInfo } from "@/lib/data";
-import { Button } from "@/components/ui/button";
-import { MessageCircle, ArrowRight, Clock, UserCheck, KeySquare } from "lucide-react"; 
+import { resolveCarCategory } from "@/lib/vehicle-photo";
+import { Clock, KeyRound, MessageCircle, UserCheck } from "lucide-react";
 
 export default function CarCard({ car }: { car: Car }) {
-  // Pesan WhatsApp Otomatis
-  const waMessage = `Halo Fajar Trans, saya ingin bertanya tentang ketersediaan sewa mobil ${car.name}.`;
+  const waMessage = `Halo Fajar Trans Madiun, saya ingin menanyakan ketersediaan sewa mobil ${car.name} (${formatRupiah(car.price)}/${car.duration}).`;
   const waLink = `https://wa.me/${companyInfo.whatsapp}?text=${encodeURIComponent(waMessage)}`;
-
-  // Menentukan jenis layanan (Driver vs Lepas Kunci) untuk ikon spesifikasi
   const isWithDriver = car.duration.toLowerCase().includes("driver");
+  const category = resolveCarCategory(car);
 
   return (
-    <div className="group relative bg-white rounded-[2rem] border border-slate-100/80 overflow-hidden shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] hover:shadow-[0_20px_40px_-15px_rgba(245,158,11,0.2)] transition-all duration-500 ease-out flex flex-col h-full hover:-translate-y-2">
-      
-      {/* Efek Ambient Glow Halus di Background */}
-      <div className="absolute inset-0 bg-gradient-to-br from-amber-500/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none z-0"></div>
+    <article className="group bg-white rounded-2xl border border-[#E8E7E3] hover:border-[#D9820B]/55 transition-all duration-300 ease-out flex flex-col h-full overflow-hidden shadow-[0_1px_4px_rgba(20,20,18,0.03)] hover:shadow-[0_12px_28px_rgba(20,20,18,0.08)] hover:-translate-y-0.5 active:scale-[0.99]">
+      {/* Studio Image Stage */}
+      <div className="relative h-48 sm:h-52 bg-[#F6F6F4] px-6 pt-5 pb-4 flex items-center justify-center overflow-hidden">
+        <span className="absolute top-3.5 left-3.5 z-10 px-2.5 py-0.5 rounded-md bg-white/95 border border-[#E8E7E3] text-[11px] font-semibold text-[#595954]">
+          {category}
+        </span>
 
-      {/* --- 1. BAGIAN ATAS: SHOWROOM GAMBAR --- */}
-      <div className="relative w-full h-56 md:h-64 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-slate-100 via-slate-50 to-white flex items-center justify-center p-8 overflow-hidden z-10">
-        
-        {/* Glow Kuning saat hover */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-40 h-40 bg-amber-400/20 rounded-full blur-[50px] opacity-0 group-hover:opacity-100 transition-all duration-700 ease-out group-hover:scale-150 z-0"></div>
-
-        {/* Gambar Mobil (Animasi Zoom & Bergeser) */}
-        <div className="relative w-full h-full z-10 transform group-hover:scale-110 group-hover:-translate-x-3 transition-all duration-700 ease-out drop-shadow-xl group-hover:drop-shadow-[0_20px_20px_rgba(0,0,0,0.25)]">
-          <Image 
-            src={car.imageUrl} 
-            alt={car.name} 
-            fill 
-            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 25vw"
-            className="object-contain" 
+        <div className="relative w-full h-full transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]">
+          <Image
+            src={car.imageUrl}
+            alt={car.name}
+            fill
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+            className="object-contain drop-shadow-[0_10px_16px_rgba(20,20,18,0.14)]"
           />
         </div>
       </div>
 
-      {/* --- 2. BAGIAN BAWAH: INFORMASI & AKSI --- */}
-      <div className="p-5 md:p-8 flex flex-col grow relative z-10 bg-white">
-        
-        {/* Header: Nama Mobil */}
-        <div className="mb-5">
-          <h3 className="text-2xl font-extrabold text-slate-900 group-hover:text-amber-600 transition-colors duration-300 line-clamp-1 tracking-tight">
+      {/* Details */}
+      <div className="p-5 flex flex-col grow">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="font-display text-lg font-bold text-[#141412] tracking-tight group-hover:text-[#B86A00] transition-colors">
             {car.name}
           </h3>
-          <div className="w-12 h-1 bg-amber-500 rounded-full mt-3 transform origin-left transition-all duration-300 group-hover:w-20"></div>
         </div>
 
-        {/* --- SPESIFIKASI MINI --- */}
-        <div className="grid grid-cols-2 items-center mb-6 bg-slate-50 p-2 md:p-2.5 rounded-2xl border border-slate-100/80 divide-x divide-slate-200">
-          
-          {/* Info Durasi Murni (Menampilkan data apa adanya) */}
-          <div className="flex items-center justify-center gap-1.5 md:gap-2 px-1 text-slate-600 text-xs md:text-sm font-semibold">
-            <div className="p-1.5 bg-white rounded-md shadow-sm border border-slate-100 text-amber-500 shrink-0">
-              <Clock className="w-3.5 h-3.5 md:w-4 md:h-4" />
-            </div>
-            {/* PERBAIKAN: Menampilkan car.duration langsung tanpa di-split atau ditambah string lain */}
-            <span className="text-center whitespace-normal leading-tight">
-              {car.duration}
-            </span>
-          </div>
-
-          {/* Info Supir/Lepas Kunci */}
-          <div className="flex items-center justify-center gap-1.5 md:gap-2 px-1 text-slate-600 text-xs md:text-sm font-semibold">
-            <div className={`p-1.5 rounded-md shadow-sm border shrink-0 ${
-              isWithDriver ? "bg-amber-50 border-amber-100 text-amber-600" : "bg-white border-slate-100 text-slate-500"
-            }`}>
-              {isWithDriver ? <UserCheck className="w-3.5 h-3.5 md:w-4 md:h-4" /> : <KeySquare className="w-3.5 h-3.5 md:w-4 md:h-4" />}
-            </div>
-            <span className="text-center whitespace-normal leading-tight">
-              {isWithDriver ? "Dengan Supir" : "Lepas Kunci"}
-            </span>
-          </div>
-
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#595954]">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F6F6F4]">
+            <Clock className="w-3.5 h-3.5 text-[#D9820B]" />
+            {car.duration}
+          </span>
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ${
+              isWithDriver
+                ? "bg-[#FEF5E4] text-[#965500] font-medium"
+                : "bg-[#F6F6F4]"
+            }`}
+          >
+            {isWithDriver ? (
+              <UserCheck className="w-3.5 h-3.5" />
+            ) : (
+              <KeyRound className="w-3.5 h-3.5 text-[#7A7973]" />
+            )}
+            {isWithDriver ? "Dengan Supir" : "Lepas Kunci"}
+          </span>
         </div>
 
-        {/* Area Harga & Tombol */}
-        <div className="mt-auto flex flex-col gap-6">
-          
-          {/* Harga */}
-          <div className="w-full">
-            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-1">Harga Sewa</p>
-            <div className="flex items-end gap-1.5">
-              <span className="text-3xl font-black text-slate-900 tracking-tighter group-hover:text-amber-500 transition-colors duration-300">
-                {formatRupiah(car.price)}
-              </span>
-              <span className="text-sm font-semibold text-slate-500 mb-1">/hari</span>
-            </div>
+        <div className="mt-auto pt-5 border-t border-[#F0EFEA] flex items-end justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-medium text-[#7A7973]">Mulai dari</p>
+            <p className="text-xl font-extrabold text-[#141412] tabular-nums tracking-tight leading-tight mt-0.5">
+              {formatRupiah(car.price)}
+              <span className="text-xs font-medium text-[#7A7973]"> /hari</span>
+            </p>
           </div>
 
-          {/* Tombol Sewa */}
-          <Button asChild className="w-full rounded-xl bg-slate-950 hover:bg-amber-500 text-white hover:text-slate-950 font-bold h-14 shadow-lg shadow-slate-900/10 transition-all duration-300 group/btn overflow-hidden border border-slate-900 hover:border-amber-400">
-            <a href={waLink} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between px-6 w-full relative z-10">
-              
-              <span className="flex items-center gap-3">
-                <MessageCircle className="w-5 h-5 transition-transform duration-300 group-hover/btn:-rotate-12 group-hover/btn:scale-110" />
-                <span className="text-base tracking-wide">Pesan Sekarang</span>
-              </span>
-              
-              <div className="w-8 h-8 rounded-full bg-white/10 group-hover/btn:bg-white flex items-center justify-center transition-colors duration-300">
-                <ArrowRight className="w-4 h-4 text-white group-hover/btn:text-amber-500 transition-colors duration-300" />
-              </div>
-            
-            </a>
-          </Button>
-          
+          <a
+            href={waLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="h-10 px-4 rounded-xl bg-[#141412] hover:bg-[#D9820B] active:scale-[0.96] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all shrink-0"
+          >
+            <MessageCircle className="w-3.5 h-3.5" />
+            Pesan
+          </a>
         </div>
       </div>
-      
-    </div>
+    </article>
   );
 }

@@ -1,300 +1,223 @@
-"use client";
-
-import { useRef } from "react";
+import type { Metadata } from "next";
 import Image from "next/image";
+import Link from "next/link";
 import { companyInfo } from "@/lib/data";
-import { ShieldCheck, ThumbsUp, Clock, Wrench, Users, Map, Star } from "lucide-react";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import Reveal from "@/components/shared/Reveal";
+import { ArrowRight, Check, Clock, MapPin, ShieldCheck, Wrench } from "lucide-react";
 
-gsap.registerPlugin(useGSAP, ScrollTrigger);
+export const metadata: Metadata = {
+  title: "Tentang Kami",
+  description:
+    "Mengenal Fajar Trans Madiun, garasi utama di Tempursari Wungu, standar perawatan armada, dan komitmen layanan transportasi.",
+};
+
+const METRICS = [
+  { value: "850+", label: "Pelanggan terlayani", note: "Pribadi & instansi" },
+  { value: "1.200+", label: "Perjalanan selesai", note: "Dalam & luar kota" },
+  { value: "4,9 / 5", label: "Rating Google Maps", note: "Ulasan terverifikasi" },
+  { value: "24 Jam", label: "Layanan responsif", note: "Reservasi & darurat" },
+];
+
+const STANDARDS = [
+  {
+    icon: Wrench,
+    title: "Perawatan Berkala Terjadwal",
+    desc: "Servis mesin, pengecekan rem, tekanan ban, dan pembersihan kabin dijalankan sebelum setiap serah terima unit.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Harga Jelas & Invoice Resmi",
+    desc: "Rincian biaya sewa, jadwal berangkat–pulang, hingga file invoice PDF resmi untuk kebutuhan kantor disampaikan di awal.",
+  },
+  {
+    icon: Clock,
+    title: "Ketepatan Waktu Penjemputan",
+    desc: "Pengemudi kami terbiasa menyesuaikan jadwal kereta di Stasiun Madiun maupun penerbangan bandara dengan disiplin waktu.",
+  },
+  {
+    icon: MapPin,
+    title: "Garasi Jelas & Terbuka",
+    desc: "Garasi utama kami di Tempursari, Wungu, Madiun selalu terbuka bila Anda ingin cek unit atau mengambil mobil langsung.",
+  },
+];
 
 export default function TentangKamiPage() {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const statsRef = useRef<HTMLDivElement>(null);
-  const featuresRef = useRef<HTMLDivElement>(null); // PERBAIKAN: Menambahkan ref khusus
-
-  useGSAP(() => {
-    // 1. Header Animasi Masuk
-    gsap.from(".header-content > *", {
-      y: 40,
-      opacity: 0,
-      duration: 1.2,
-      stagger: 0.15,
-      ease: "power3.out",
-      delay: 0.2
-    });
-
-    // Header Parallax Efek
-    gsap.to(".header-bg", {
-      yPercent: 30,
-      ease: "none",
-      scrollTrigger: {
-        trigger: ".header-section",
-        start: "top top",
-        end: "bottom top",
-        scrub: true,
-      }
-    });
-
-    // 2. Bento Grid Animasi Masuk
-    const bentoItems = gsap.utils.toArray(".bento-item");
-    gsap.fromTo(bentoItems, 
-      { y: 60, opacity: 0 },
-      {
-        y: 0,
-        opacity: 1,
-        duration: 1,
-        stagger: 0.2,
-        ease: "power3.out",
-        scrollTrigger: {
-          trigger: ".bento-section",
-          start: "top 75%",
-        }
-      }
-    );
-
-    // 3. Animasi Statistik (Counter)
-    const statNumbers = gsap.utils.toArray(".stat-number");
-    statNumbers.forEach((el: any) => {
-      const targetValue = parseInt(el.getAttribute("data-target") || "0");
-      gsap.to(el, {
-        innerHTML: targetValue,
-        duration: 2.5,
-        snap: { innerHTML: 1 },
-        ease: "power2.out",
-        scrollTrigger: {
-          trigger: statsRef.current,
-          start: "top 85%",
-        },
-        onUpdate: function() {
-           el.innerHTML = Math.round(Number(this.targets()[0].innerHTML));
-        }
-      });
-    });
-
-    // 4. PERBAIKAN: Fitur Keunggulan Animasi menggunakan fromTo dan featuresRef
-    const featureCards = gsap.utils.toArray(".feature-card");
-    gsap.fromTo(featureCards, 
-      { y: 50, opacity: 0, scale: 0.95 }, // Kondisi awal (Menghilang di bawah)
-      {
-        y: 0,
-        opacity: 1,
-        scale: 1, // Kondisi akhir (Muncul sempurna)
-        duration: 0.8,
-        stagger: 0.15,
-        ease: "back.out(1.2)",
-        scrollTrigger: {
-          trigger: featuresRef.current, // Menggunakan ref agar akurat
-          start: "top 80%",
-        }
-      }
-    );
-
-  }, { scope: containerRef });
-
   return (
-    <main ref={containerRef} className="bg-slate-50 min-h-screen pb-32 overflow-hidden">
-      
-      {/* --- 1. HEADER SECTION --- */}
-      <section className="header-section relative h-[70vh] min-h-[500px] flex items-center justify-center overflow-hidden bg-slate-950">
-        <div className="header-bg absolute inset-0 z-0">
-          <div className="absolute inset-0 bg-[url('/grid-pattern.svg')] opacity-[0.05]"></div>
-          <div className="absolute top-1/4 left-1/4 w-[600px] h-[600px] bg-amber-500/10 rounded-full blur-[150px] mix-blend-screen"></div>
-          <div className="absolute bottom-1/4 right-1/4 w-[500px] h-[500px] bg-amber-600/10 rounded-full blur-[120px] mix-blend-screen"></div>
-        </div>
-
-        <div className="header-content relative z-10 text-center px-4 md:px-8 max-w-4xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10 backdrop-blur-md mb-8">
-            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-            <span className="text-sm font-medium text-amber-500 tracking-wider uppercase">Cerita Kami</span>
-          </div>
-          <h1 className="text-4xl md:text-6xl lg:text-7xl font-extrabold text-white mb-6 tracking-tight leading-[1.1]">
-            Mendefinisikan Ulang <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-amber-400 to-amber-600">
-              Perjalanan Anda
-            </span>
-          </h1>
-          <p className="text-lg md:text-xl text-slate-400 max-w-2xl mx-auto font-light leading-relaxed">
-            Lebih dari sekadar penyedia kendaraan, kami adalah arsitek di balik setiap momen perjalanan Anda yang aman dan nyaman.
-          </p>
-        </div>
-        
-        <div className="absolute bottom-0 left-0 w-full h-32 bg-gradient-to-t from-slate-50 to-transparent z-10"></div>
-      </section>
-
-      {/* --- 2. BENTO GRID TENTANG KAMI --- */}
-      <section className="bento-section max-w-7xl mx-auto px-4 md:px-8 relative z-20 -mt-20 mb-24">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-          <div className="bento-item md:col-span-8 bg-white p-8 md:p-12 rounded-[2.5rem] shadow-[0_10px_40px_-15px_rgba(0,0,0,0.05)] border border-slate-100 flex flex-col justify-center relative overflow-hidden group">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-amber-50 rounded-bl-[100%] z-0 transition-transform duration-700 group-hover:scale-110"></div>
-            <div className="relative z-10">
-              <h2 className="text-3xl md:text-4xl font-extrabold text-slate-900 mb-6">
-                Filosofi <span className="text-amber-500">Fajar Trans</span>
-              </h2>
-              <div className="space-y-4 text-slate-600 text-lg leading-relaxed">
+    <div className="bg-white">
+      {/* Documentary Editorial Opening with Real Garage Photo */}
+      <section className="py-12 sm:py-18 border-b border-[#E8E7E3]">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+            <div className="lg:col-span-6 space-y-6 anim-enter">
+              <h1 className="font-display text-3xl sm:text-5xl font-bold text-[#141412] tracking-[-0.03em] leading-[1.08]">
+                Berangkat dari garasi sendiri, merawat setiap unit seperti milik
+                pribadi.
+              </h1>
+              <div className="space-y-4 text-sm sm:text-base text-[#595954] leading-relaxed">
                 <p>
-                  <strong className="text-slate-900">{companyInfo.name}</strong> lahir dari pemahaman bahwa setiap perjalanan memiliki tujuan berharganya masing-masing. Di Madiun, kami berkomitmen menjadi jembatan penghubung antara Anda dan tujuan tersebut.
+                  <strong className="text-[#141412] font-semibold">
+                    {companyInfo.name}
+                  </strong>{" "}
+                  tumbuh di Kabupaten Madiun dengan pegangan sederhana: mobil
+                  sewa seharusnya selalu diserahkan dalam kondisi bersih, sehat
+                  secara mekanis, dan datang tepat waktu.
                 </p>
                 <p>
-                  Kami merawat setiap armada seperti milik sendiri dan melatih setiap pengemudi untuk menjadi rekan perjalanan yang dapat diandalkan. Ini bukan sekadar bisnis sewa, ini tentang mengantarkan senyum hingga tujuan.
+                  Mulai dari keperluan keluarga, perjalanan dinas kantor, antar
+                  jemput stasiun dan bandara, hingga rombongan luar kota, kami
+                  menjaga komunikasi yang terbuka dari awal tanya jadwal sampai
+                  unit kembali ke garasi.
                 </p>
               </div>
-            </div>
-          </div>
 
-          <div className="bento-item md:col-span-4 rounded-[2.5rem] overflow-hidden relative min-h-[300px] shadow-lg">
-            <Image 
-              src="/garansi.jpeg" 
-              alt="Armada Fajar Trans" 
-              fill 
-              className="object-cover hover:scale-110 transition-transform duration-700"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 to-transparent flex items-end p-8">
-              <p className="text-white font-bold text-lg leading-tight">Armada terawat, siap untuk setiap medan.</p>
-            </div>
-          </div>
-
-          <div className="bento-item md:col-span-4 bg-slate-900 text-white p-8 rounded-[2.5rem] shadow-xl relative overflow-hidden group">
-            <div className="absolute -right-4 -top-4 w-24 h-24 bg-amber-500/20 rounded-full blur-xl group-hover:bg-amber-500/40 transition-colors duration-500"></div>
-            <h3 className="text-2xl font-bold text-amber-400 mb-4">Visi Kami</h3>
-            <p className="text-slate-300 leading-relaxed">
-              Menjadi ikon penyedia layanan transportasi terdepan di Jawa Timur yang diidentikkan dengan keamanan tanpa kompromi dan kenyamanan absolut.
-            </p>
-          </div>
-
-          <div className="bento-item md:col-span-8 bg-amber-500 p-8 rounded-[2.5rem] shadow-xl relative overflow-hidden text-slate-900 group">
-            <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-white/20 rounded-full blur-2xl group-hover:scale-150 transition-transform duration-700"></div>
-            <h3 className="text-2xl font-bold mb-4 relative z-10">Misi Kami</h3>
-            <ul className="space-y-3 font-medium relative z-10">
-              <li className="flex items-start gap-3">
-                <span className="mt-1 flex-shrink-0 w-1.5 h-1.5 rounded-full bg-slate-900"></span>
-                Menyediakan armada yang selalu dalam kondisi prima melalui perawatan berkala yang ketat.
-              </li>
-              <li className="flex items-start gap-3">
-                <span className="mt-1 flex-shrink-0 w-1.5 h-1.5 rounded-full bg-slate-900"></span>
-                Menghadirkan sumber daya manusia (SDM) yang ramah, beretika, dan responsif.
-              </li>
-              <li className="flex items-start gap-3">
-                <span className="mt-1 flex-shrink-0 w-1.5 h-1.5 rounded-full bg-slate-900"></span>
-                Memberikan skema harga yang transparan, kompetitif, dan berorientasi pada nilai.
-              </li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      {/* --- 3. SOCIAL PROOF --- */}
-      <section ref={statsRef} className="py-20 bg-white border-y border-slate-100 relative mb-24">
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-full bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-amber-50/50 to-transparent pointer-events-none"></div>
-        
-        <div className="max-w-7xl mx-auto px-4 md:px-8 relative z-10">
-          <div className="text-center mb-12">
-            <h2 className="text-2xl md:text-3xl font-bold text-slate-900">Dipercaya oleh Banyak Perjalanan</h2>
-          </div>
-          
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 md:gap-4 divide-x-0 md:divide-x divide-slate-200">
-            <div className="text-center px-4">
-              <div className="flex items-center justify-center gap-1 text-amber-500 mb-2">
-                <Users className="w-5 h-5" />
+              <div className="pt-2 flex flex-wrap items-center gap-3">
+                <Link
+                  href="/armada"
+                  className="h-11 px-6 rounded-full bg-[#141412] hover:bg-[#D9820B] active:scale-[0.97] text-white text-sm font-semibold inline-flex items-center gap-2 transition-all"
+                >
+                  Lihat Katalog Armada
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+                <Link
+                  href="/kontak"
+                  className="h-11 px-6 rounded-full bg-[#F6F6F4] hover:bg-[#ECEBE6] active:scale-[0.97] text-[#141412] text-sm font-semibold inline-flex items-center transition-all"
+                >
+                  Lokasi Garasi Kami
+                </Link>
               </div>
-              <div className="text-4xl md:text-5xl font-black text-slate-900 mb-2">
-                <span className="stat-number" data-target="850">0</span>+
-              </div>
-              <p className="text-slate-500 font-medium text-sm md:text-base">Pelanggan Puas</p>
-            </div>
-            
-            <div className="text-center px-4">
-              <div className="flex items-center justify-center gap-1 text-amber-500 mb-2">
-                <Map className="w-5 h-5" />
-              </div>
-              <div className="text-4xl md:text-5xl font-black text-slate-900 mb-2">
-                <span className="stat-number" data-target="1200">0</span>+
-              </div>
-              <p className="text-slate-500 font-medium text-sm md:text-base">Perjalanan Selesai</p>
             </div>
 
-            <div className="text-center px-4">
-              <div className="flex items-center justify-center gap-1 text-amber-500 mb-2">
-                <Star className="w-5 h-5" />
-              </div>
-              <div className="text-4xl md:text-5xl font-black text-slate-900 mb-2 flex items-baseline justify-center">
-                <span className="stat-number" data-target="4">0</span>.
-                <span className="stat-number" data-target="9">0</span>
-              </div>
-              <p className="text-slate-500 font-medium text-sm md:text-base">Rating Rata-rata</p>
-            </div>
-
-            <div className="text-center px-4">
-              <div className="flex items-center justify-center gap-1 text-amber-500 mb-2">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <div className="text-4xl md:text-5xl font-black text-slate-900 mb-2">
-                100%
-              </div>
-              <p className="text-slate-500 font-medium text-sm md:text-base">Legal & Terpercaya</p>
+            <div className="lg:col-span-6 anim-enter-delay-1">
+              <figure className="rounded-3xl overflow-hidden border border-[#E8E7E3] bg-[#F6F6F4] p-2.5 shadow-[0_12px_32px_rgba(20,20,18,0.06)]">
+                <div className="relative aspect-[4/3] w-full rounded-2xl overflow-hidden">
+                  <Image
+                    src="/garansi.jpeg"
+                    alt="Garasi utama Fajar Trans Madiun di Tempursari, Wungu, Kabupaten Madiun"
+                    fill
+                    priority
+                    sizes="(max-width: 1024px) 100vw, 50vw"
+                    className="object-cover transition-transform duration-700 hover:scale-[1.02]"
+                  />
+                </div>
+                <figcaption className="px-3 pt-3 pb-1 flex items-center justify-between gap-3 text-xs text-[#595954]">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#141412]">
+                    <MapPin className="w-3.5 h-3.5 text-[#D9820B]" />
+                    Garasi Utama Fajar Trans Madiun
+                  </span>
+                  <span>Tempursari, Kec. Wungu</span>
+                </figcaption>
+              </figure>
             </div>
           </div>
         </div>
       </section>
 
-      {/* --- 4. KEUNGGULAN SECTION --- */}
-      {/* PERBAIKAN: Memasukkan ref ke elemen section ini */}
-      <section ref={featuresRef} className="max-w-7xl mx-auto px-4 md:px-8">
-        <div className="text-center mb-16 flex flex-col items-center">
-          <span className="text-amber-500 font-bold tracking-wider uppercase text-sm mb-3 block">
-            Standar Kualitas Kami
-          </span>
-          <h2 className="text-3xl md:text-4xl font-extrabold text-slate-900 mb-5 tracking-tight">
-            Alasan Memilih Fajar Trans
-          </h2>
-          <div className="w-16 h-1.5 bg-amber-500 rounded-full"></div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {[
-            {
-              icon: ShieldCheck,
-              title: "Aman Terpercaya",
-              desc: "Legalitas perusahaan jelas, memberikan rasa tenang dalam setiap transaksi penyewaan."
-            },
-            {
-              icon: Wrench,
-              title: "Armada Prima",
-              desc: "Pengecekan mesin berkala dan pembersihan interior ketat sebelum mobil diserahkan."
-            },
-            {
-              icon: Clock,
-              title: "Ketepatan Waktu",
-              desc: "Penjemputan bandara atau stasiun selalu on-time, menghargai setiap detik waktu Anda."
-            },
-            {
-              icon: ThumbsUp,
-              title: "Layanan 24/7",
-              desc: "Dukungan pelanggan responsif, siap membantu kendala perjalanan kapan saja."
-            }
-          ].map((feature, index) => (
-            <div 
-              key={index} 
-              className="feature-card group bg-white p-8 rounded-[2rem] border border-slate-100 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] hover:shadow-[0_20px_40px_-15px_rgba(245,158,11,0.15)] hover:border-amber-200 transition-all duration-500 flex flex-col items-start relative overflow-hidden"
-            >
-              <div className="absolute top-0 right-0 w-32 h-32 bg-amber-50 rounded-bl-full translate-x-full group-hover:translate-x-0 transition-transform duration-500 ease-out z-0"></div>
-
-              <div className="relative z-10 w-14 h-14 bg-slate-50 group-hover:bg-amber-500 rounded-xl flex items-center justify-center mb-6 text-amber-500 group-hover:text-white transition-colors duration-300 border border-slate-100 group-hover:border-transparent">
-                <feature.icon className="w-6 h-6" />
-              </div>
-              <h3 className="relative z-10 text-xl font-bold text-slate-900 mb-3">
-                {feature.title}
-              </h3>
-              <p className="relative z-10 text-slate-500 text-sm leading-relaxed">
-                {feature.desc}
-              </p>
-            </div>
-          ))}
+      {/* Quiet Hairline Metrics Strip */}
+      <section className="bg-[#F6F6F4] border-b border-[#E8E7E3]">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-12">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-0 lg:divide-x lg:divide-[#E2E1DC]">
+            {METRICS.map((metric, idx) => (
+              <Reveal
+                key={metric.label}
+                delayMs={idx * 65}
+                className="lg:px-8 first:lg:pl-0 last:lg:pr-0"
+              >
+                <p className="font-display text-3xl sm:text-4xl font-extrabold text-[#141412] tabular-nums tracking-tight">
+                  {metric.value}
+                </p>
+                <p className="text-sm font-semibold text-[#2E2E2A] mt-1.5">
+                  {metric.label}
+                </p>
+                <p className="text-xs text-[#6C6B66] mt-0.5">{metric.note}</p>
+              </Reveal>
+            ))}
+          </div>
         </div>
       </section>
 
-    </main>
+      {/* Visi & Misi Spread */}
+      <section className="py-16 sm:py-22 bg-white border-b border-[#E8E7E3]">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <Reveal className="lg:col-span-5">
+              <div className="h-full rounded-3xl bg-[#141412] text-white p-8 sm:p-10 flex flex-col justify-between gap-8">
+                <div className="space-y-3">
+                  <span className="inline-block w-8 h-1 rounded-full bg-[#D9820B]" />
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold leading-snug">
+                    Menjadi mitra transportasi paling dapat diandalkan di Madiun
+                    dan Jawa Timur.
+                  </h2>
+                </div>
+                <p className="text-sm text-[#B2B1AA] leading-relaxed">
+                  Setiap perjalanan—mulai dari acara keluarga hingga agenda
+                  kantor—kami tangani dengan standar keselamatan dan ketepatan
+                  yang sama.
+                </p>
+              </div>
+            </Reveal>
+
+            <Reveal delayMs={90} className="lg:col-span-7">
+              <div className="h-full rounded-3xl bg-[#F6F6F4] border border-[#E8E7E3] p-8 sm:p-10 flex flex-col justify-center">
+                <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#141412] mb-6">
+                  Tiga komitmen yang kami jaga setiap hari.
+                </h2>
+                <ul className="space-y-4">
+                  {[
+                    "Menjaga seluruh unit selalu dalam kondisi prima lewat perawatan berkala dan standar kebersihan interior.",
+                    "Menghadirkan pengemudi yang sopan, hafal rute Jawa–Bali, dan menghargai jadwal perjalanan Anda.",
+                    "Memberikan skema tarif yang transparan, kompetitif, dan dilengkapi bukti nota serta invoice PDF resmi.",
+                  ].map((misi) => (
+                    <li key={misi} className="flex items-start gap-3.5">
+                      <span className="w-6 h-6 rounded-full bg-[#FEF5E4] border border-[#F0D6A3] text-[#965500] flex items-center justify-center shrink-0 mt-0.5">
+                        <Check className="w-3.5 h-3.5" />
+                      </span>
+                      <span className="text-sm sm:text-base text-[#4A4944] leading-relaxed">
+                        {misi}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </Reveal>
+          </div>
+        </div>
+      </section>
+
+      {/* Hairline Standards Grid (Icons instead of artificial 01/02/03/04 numbering) */}
+      <section className="py-16 sm:py-24 bg-white">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8">
+          <Reveal className="max-w-xl mb-12">
+            <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#141412] tracking-tight">
+              Kenapa banyak pelanggan kembali menyewa di Fajar Trans.
+            </h2>
+          </Reveal>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 border-t border-[#E4E3DE]">
+            {STANDARDS.map((item, idx) => {
+              const Icon = item.icon;
+              return (
+                <Reveal
+                  key={item.title}
+                  delayMs={idx * 65}
+                  className={`py-8 border-b border-[#E4E3DE] ${
+                    idx % 2 === 0 ? "md:pr-10 md:border-r" : "md:pl-10"
+                  }`}
+                >
+                  <div className="w-10 h-10 rounded-xl bg-[#FEF5E4] text-[#B86A00] flex items-center justify-center mb-4">
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <h3 className="font-display text-xl font-bold text-[#141412]">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-[#595954] leading-relaxed mt-2 max-w-md">
+                    {item.desc}
+                  </p>
+                </Reveal>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }
