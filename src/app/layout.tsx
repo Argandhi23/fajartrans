@@ -34,7 +34,7 @@ export const metadata: Metadata = {
     "Jemput Bandara Madiun",
     "Ziarah Wali Madiun",
     "Sewa Hiace Madiun",
-    "Sewa Elf Madiun",
+    "Sewa Innova Reborn Madiun",
   ],
   authors: [{ name: "Fajar Trans Madiun" }],
   icons: {

@@ -12,6 +12,10 @@ const outDir = path.join(rootDir, ".test-dist");
 fs.rmSync(outDir, { recursive: true, force: true });
 
 const filesToCompile = [
+  path.join(rootDir, "src", "types", "index.ts"),
+  path.join(rootDir, "src", "lib", "vehicle-photo.ts"),
+  path.join(rootDir, "src", "lib", "data.ts"),
+  path.join(rootDir, "src", "lib", "public-catalog.ts"),
   ...fs
     .readdirSync(path.join(rootDir, "src", "lib", "admin"))
     .filter((f) => f.endsWith(".ts") && f !== "invoice-pdf.ts" && f !== "http.ts")

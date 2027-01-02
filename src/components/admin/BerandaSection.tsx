@@ -133,7 +133,7 @@ export default function BerandaSection({
             Daftar armada masih kosong
           </h2>
           <p className="text-sm text-[#615F58] mt-1 max-w-xl leading-relaxed">
-            Tambahkan mobil manual atau muat ulang 11 model armada standar Fajar
+            Tambahkan mobil manual atau muat ulang katalog armada resmi Fajar
             Trans agar langsung sinkron dengan katalog website.
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
@@ -152,7 +152,7 @@ export default function BerandaSection({
               className="h-10 px-4 rounded-xl border border-[#D8D4CA] bg-white hover:bg-[#F7F6F2] text-[#1A1916] text-sm font-medium inline-flex items-center gap-2 disabled:opacity-60 cursor-pointer"
             >
               <Download className="w-4 h-4 text-[#C27200]" />
-              Muat 11 Katalog Resmi
+              Muat Katalog Resmi
             </button>
           </div>
         </section>

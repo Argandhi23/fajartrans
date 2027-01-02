@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Katalog Armada",
   description:
-    "Daftar lengkap armada sewa mobil Fajar Trans Madiun: City Car (Brio, Agya, Ayla), MPV (Avanza, Xenia, Ertiga, Innova Reborn), dan Minibus (Hiace, Elf Long).",
+    "Daftar lengkap armada sewa mobil Fajar Trans Madiun sesuai warna unit asli: City Car (New Brio MT/AT, Brio AT), MPV (All New Avanza, Avanza Veloz FC, All New Xenia, Xenia FC, Innova Reborn), dan Minibus (Hiace Premio & Hiace Commuter).",
 };
 
 export default async function ArmadaPage() {

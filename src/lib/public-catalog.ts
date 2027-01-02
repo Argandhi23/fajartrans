@@ -1,14 +1,96 @@
-import { carList } from "@/lib/data";
-import { resolveVehiclePhoto } from "@/lib/vehicle-photo";
-import type { Car } from "@/types";
+import { carList } from "./data";
+import {
+  normalizeVehicleColor,
+  resolveColorSwatch,
+  resolveVehiclePhoto,
+} from "./vehicle-photo";
+import type { Car, CarColorVariant } from "../types";
 
-interface PublicVehicleRow {
+export interface PublicVehicleRow {
   id: string;
   nama: string;
+  warna?: string | null;
   kategori: "City Car" | "MPV" | "Minibus";
   tipe_default: "Lepas Kunci" | "Dengan Supir";
   tarif_harian: number;
   kondisi: "Siap" | "Servis";
+}
+
+/**
+ * Groups physical vehicle rows (from Supabase) into clean public catalog models
+ * with interactive color variants, without ever exposing plate numbers or internal notes.
+ */
+export function groupPublicVehiclesToCatalog(rows: PublicVehicleRow[]): Car[] {
+  const groups = new Map<
+    string,
+    {
+      car: Car;
+      colorMap: Map<string, CarColorVariant>;
+      totalUnits: number;
+    }
+  >();
+
+  for (const row of rows) {
+    if (row.kondisi !== "Siap") continue;
+    const cleanName = row.nama.trim();
+    const price = Number(row.tarif_harian);
+    const groupKey = `${cleanName.toLowerCase()}|${row.tipe_default}|${price}`;
+    const normalizedColor = normalizeVehicleColor(row.warna ?? "", cleanName);
+    const colorName = normalizedColor || "Standar";
+    const colorKey = colorName.toLowerCase();
+
+    let group = groups.get(groupKey);
+    if (!group) {
+      group = {
+        car: {
+          id: row.id,
+          name: cleanName,
+          price,
+          duration:
+            row.tipe_default === "Dengan Supir" ? "Day + Driver" : "24 Jam",
+          imageUrl: resolveVehiclePhoto(cleanName, normalizedColor),
+          category: row.kategori,
+          color: normalizedColor || undefined,
+          colors: [],
+          unitCount: 0,
+        },
+        colorMap: new Map<string, CarColorVariant>(),
+        totalUnits: 0,
+      };
+      groups.set(groupKey, group);
+    }
+
+    group.totalUnits += 1;
+
+    if (normalizedColor) {
+      const existingVariant = group.colorMap.get(colorKey);
+      if (existingVariant) {
+        existingVariant.unitCount += 1;
+      } else {
+        group.colorMap.set(colorKey, {
+          name: normalizedColor,
+          swatch: resolveColorSwatch(normalizedColor),
+          imageUrl: resolveVehiclePhoto(cleanName, normalizedColor),
+          unitCount: 1,
+        });
+      }
+    }
+  }
+
+  const result: Car[] = [];
+  for (const entry of groups.values()) {
+    const colors = Array.from(entry.colorMap.values());
+    const primary = colors[0];
+    result.push({
+      ...entry.car,
+      imageUrl: primary?.imageUrl ?? entry.car.imageUrl,
+      color: primary?.name ?? entry.car.color,
+      colors: colors.length > 0 ? colors : undefined,
+      unitCount: entry.totalUnits,
+    });
+  }
+
+  return result;
 }
 
 /**
@@ -35,7 +117,7 @@ export async function loadPublicCatalogCars(): Promise<Car[]> {
     : { apikey: secretKey, Authorization: `Bearer ${secretKey}` };
   try {
     const res = await fetch(
-      `${url}/rest/v1/vehicles?select=id,nama,kategori,tipe_default,tarif_harian,kondisi&kondisi=eq.Siap&order=tarif_harian.asc,nama.asc`,
+      `${url}/rest/v1/vehicles?select=id,nama,warna,kategori,tipe_default,tarif_harian,kondisi&kondisi=eq.Siap&order=tarif_harian.asc,id.asc`,
       {
         cache: "no-store",
         signal: controller.signal,
@@ -52,22 +134,7 @@ export async function loadPublicCatalogCars(): Promise<Car[]> {
       return carList;
     }
 
-    const seen = new Set<string>();
-    const mapped: Car[] = [];
-    for (const row of rows) {
-      const dedupKey = `${row.nama.trim().toLowerCase()}|${row.tipe_default}|${row.tarif_harian}`;
-      if (seen.has(dedupKey)) continue;
-      seen.add(dedupKey);
-      mapped.push({
-        id: row.id,
-        name: row.nama,
-        price: Number(row.tarif_harian),
-        duration:
-          row.tipe_default === "Dengan Supir" ? "Day + Driver" : "24 Jam",
-        imageUrl: resolveVehiclePhoto(row.nama),
-        category: row.kategori,
-      });
-    }
+    const mapped = groupPublicVehiclesToCatalog(rows);
     return mapped.length > 0 ? mapped : carList;
   } catch {
     return carList;

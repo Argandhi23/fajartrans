@@ -39,6 +39,12 @@ import {
   validateRentalData,
 } from "../src/lib/admin/index";
 import {
+  normalizeVehicleColor,
+  resolveVehiclePhoto,
+} from "../src/lib/vehicle-photo";
+import { groupPublicVehiclesToCatalog } from "../src/lib/public-catalog";
+import { carList } from "../src/lib/data";
+import {
   authenticateAdminUser,
   checkMemoryLoginRateLimit,
   clearMemoryLoginRateLimit,
@@ -107,7 +113,8 @@ describe("Fajar Trans Admin Operasional & Keamanan (/admin)", () => {
 
     const added = saveArmada(data, {
       nama: "Innova Reborn AT",
-      platNomor: "ae 1024 kn",
+      platNomor: "ae 1234 xx",
+      warna: "hitam",
       kategori: "MPV",
       tipeDefault: "Lepas Kunci",
       tarifHarian: 600000,
@@ -115,7 +122,8 @@ describe("Fajar Trans Admin Operasional & Keamanan (/admin)", () => {
     assert.equal(added.ok, true);
     if (!added.ok) return;
     assert.equal(added.data.item.id, "ARM-01");
-    assert.equal(added.data.item.platNomor, "AE 1024 KN");
+    assert.equal(added.data.item.platNomor, "AE 1234 XX");
+    assert.equal(added.data.item.warna, "Hitam");
     data = added.data.data;
 
     const servis = toggleArmadaKondisi(data, "ARM-01", "Servis");
@@ -170,7 +178,7 @@ describe("Fajar Trans Admin Operasional & Keamanan (/admin)", () => {
 
     const armRes = saveArmada(data, {
       nama: "Innova Reborn AT",
-      platNomor: "AE 1024 KN",
+      platNomor: "AE 1234 XX",
       kategori: "MPV",
       tipeDefault: "Lepas Kunci",
       tarifHarian: 600000,
@@ -463,5 +471,54 @@ describe("Fajar Trans Admin Operasional & Keamanan (/admin)", () => {
     assert.equal(fifth.allowed, false);
     assert.ok(fifth.retryAfterSeconds > 0);
     clearMemoryLoginRateLimit(rlKey);
+  });
+
+  it("resolves color-matched vehicle photos and groups public catalog cleanly without exposing plates", () => {
+    assert.equal(normalizeVehicleColor("putih"), "Putih");
+    assert.equal(normalizeVehicleColor("WRNA MERAH"), "Merah");
+    assert.equal(normalizeVehicleColor("", "New Brio Lemon AT"), "Lemon");
+
+    // Verify all 12 official model+color photo mappings
+    assert.equal(resolveVehiclePhoto("New Brio MT", "Putih"), "/images/cars/new-brio-putih.webp");
+    assert.equal(resolveVehiclePhoto("New Brio MT", "Merah"), "/images/cars/new-brio-merah.webp");
+    assert.equal(resolveVehiclePhoto("New Brio AT", "Lemon"), "/images/cars/new-brio-lemon.webp");
+    assert.equal(resolveVehiclePhoto("Brio AT", "Kuning"), "/images/cars/brio-kuning.webp");
+    assert.equal(resolveVehiclePhoto("All New Avanza AT", "Hitam"), "/images/cars/all-new-avanza-hitam.webp");
+    assert.equal(resolveVehiclePhoto("All New Xenia MT", "Putih"), "/images/cars/all-new-xenia-putih.webp");
+    assert.equal(resolveVehiclePhoto("Avanza Veloz FC MT", "Putih"), "/images/cars/avanza-veloz-fc-putih.webp");
+    assert.equal(resolveVehiclePhoto("Xenia FC MT", "Putih"), "/images/cars/xenia-fc-putih.webp");
+    assert.equal(resolveVehiclePhoto("Innova Reborn AT", "Hitam"), "/images/cars/innova-reborn-hitam.webp");
+    assert.equal(resolveVehiclePhoto("Innova Reborn AT", "Putih"), "/images/cars/innova-reborn-putih.webp");
+    assert.equal(resolveVehiclePhoto("Hiace Premio", "Putih"), "/images/cars/hiace-premio-putih.webp");
+    assert.equal(resolveVehiclePhoto("Hiace Commuter", "Silver"), "/images/cars/hiace-commuter-silver.webp");
+
+    // Verify fallback catalog has 10 models & 15 total units
+    assert.equal(carList.length, 10);
+    assert.equal(
+      carList.reduce((sum, c) => sum + (c.unitCount ?? 1), 0),
+      15
+    );
+
+    // Verify public grouping collapses duplicate models into color variants & excludes Servis
+    const grouped = groupPublicVehiclesToCatalog([
+      { id: "ARM-01", nama: "New Brio MT", warna: "Putih", kategori: "City Car", tipe_default: "Lepas Kunci", tarif_harian: 300000, kondisi: "Siap" },
+      { id: "ARM-02", nama: "New Brio MT", warna: "Merah", kategori: "City Car", tipe_default: "Lepas Kunci", tarif_harian: 300000, kondisi: "Siap" },
+      { id: "ARM-11", nama: "Innova Reborn AT", warna: "Hitam", kategori: "MPV", tipe_default: "Lepas Kunci", tarif_harian: 600000, kondisi: "Siap" },
+      { id: "ARM-12", nama: "Innova Reborn AT", warna: "Hitam", kategori: "MPV", tipe_default: "Lepas Kunci", tarif_harian: 600000, kondisi: "Siap" },
+      { id: "ARM-13", nama: "Innova Reborn AT", warna: "Putih", kategori: "MPV", tipe_default: "Lepas Kunci", tarif_harian: 600000, kondisi: "Siap" },
+      { id: "ARM-99", nama: "Unit Servis", warna: "Putih", kategori: "MPV", tipe_default: "Lepas Kunci", tarif_harian: 350000, kondisi: "Servis" },
+    ]);
+    assert.equal(grouped.length, 2);
+    assert.equal(grouped[0].name, "New Brio MT");
+    assert.equal(grouped[0].unitCount, 2);
+    assert.equal(grouped[0].colors?.length, 2);
+    assert.equal(grouped[0].colors?.[0].imageUrl, "/images/cars/new-brio-putih.webp");
+    assert.equal(grouped[0].colors?.[1].imageUrl, "/images/cars/new-brio-merah.webp");
+    assert.equal(grouped[1].name, "Innova Reborn AT");
+    assert.equal(grouped[1].unitCount, 3);
+    assert.equal(grouped[1].colors?.[0].name, "Hitam");
+    assert.equal(grouped[1].colors?.[0].unitCount, 2);
+    assert.equal(grouped[1].colors?.[1].name, "Putih");
+    assert.equal(grouped[1].colors?.[1].unitCount, 1);
   });
 });

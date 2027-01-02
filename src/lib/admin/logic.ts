@@ -1,3 +1,4 @@
+import { normalizeVehicleColor } from "../vehicle-photo";
 import type {
   ArmadaInput,
   ArmadaItem,
@@ -795,6 +796,7 @@ export function saveArmada(
 ): ValidationResult<{ data: RentalData; item: ArmadaItem }> {
   const nama = sanitizeText(input.nama, 121);
   const platNomor = sanitizeText(input.platNomor ?? "", 24).toUpperCase();
+  const warna = normalizeVehicleColor(sanitizeText(input.warna ?? "", 40));
   const catatan = sanitizeText(input.catatan ?? "", 500);
   const tarifHarian = Math.round(Number(input.tarifHarian));
 
@@ -842,6 +844,7 @@ export function saveArmada(
       ...existing,
       nama,
       platNomor,
+      warna,
       kategori: input.kategori,
       tipeDefault: input.tipeDefault,
       tarifHarian,
@@ -870,6 +873,7 @@ export function saveArmada(
     id: newId,
     nama,
     platNomor,
+    warna,
     kategori: input.kategori,
     tipeDefault: input.tipeDefault,
     tarifHarian,
@@ -979,28 +983,41 @@ export function importCatalogArmada(
   let addedCount = 0;
 
   for (const car of catalog) {
-    const alreadyExists = current.armada.some(
-      (a) => a.nama.trim().toLowerCase() === car.name.trim().toLowerCase()
-    );
-    if (alreadyExists) continue;
-
     const isWithDriver = car.duration.toLowerCase().includes("driver");
-    const res = saveArmada(
-      current,
-      {
-        nama: car.name,
-        platNomor: "",
-        kategori: inferCatalogCategory(car.name, car.duration),
-        tipeDefault: isWithDriver ? "Dengan Supir" : "Lepas Kunci",
-        tarifHarian: car.price,
-        kondisi: "Siap",
-        catatan: "",
-      },
-      nowIso
-    );
-    if (res.ok) {
-      current = res.data.data;
-      addedCount += 1;
+    const variants =
+      car.colors && car.colors.length > 0
+        ? car.colors.map((v) => v.name)
+        : [car.color ?? ""];
+
+    for (const colorName of variants) {
+      const normalizedColor = normalizeVehicleColor(colorName);
+      const alreadyExists = current.armada.some(
+        (a) =>
+          a.nama.trim().toLowerCase() === car.name.trim().toLowerCase() &&
+          (!normalizedColor ||
+            normalizeVehicleColor(a.warna).toLowerCase() ===
+              normalizedColor.toLowerCase())
+      );
+      if (alreadyExists) continue;
+
+      const res = saveArmada(
+        current,
+        {
+          nama: car.name,
+          platNomor: "",
+          warna: normalizedColor,
+          kategori: inferCatalogCategory(car.name, car.duration),
+          tipeDefault: isWithDriver ? "Dengan Supir" : "Lepas Kunci",
+          tarifHarian: car.price,
+          kondisi: "Siap",
+          catatan: "",
+        },
+        nowIso
+      );
+      if (res.ok) {
+        current = res.data.data;
+        addedCount += 1;
+      }
     }
   }
 
@@ -2045,6 +2062,7 @@ export function validateRentalData(value: unknown): ValidationResult<RentalData>
         id,
         nama: String(row.nama ?? ""),
         platNomor: String(row.platNomor ?? ""),
+        warna: typeof row.warna === "string" ? row.warna : "",
         kategori: row.kategori as ArmadaKategori,
         tipeDefault: row.tipeDefault as TipeSewa,
         tarifHarian: Number(row.tarifHarian),
@@ -2246,6 +2264,7 @@ export function exportSewaToCsv(
     "Instansi / Kantor",
     "No WA",
     "Mobil",
+    "Warna",
     "Plat Nomor",
     "Paket",
     "Tanggal Berangkat",
@@ -2288,6 +2307,7 @@ export function exportSewaToCsv(
         s.instansiPenyewa,
         s.noWa,
         arm?.nama ?? "",
+        arm?.warna ?? "",
         arm?.platNomor ?? "",
         s.tipeSewa,
         s.tanggalMulai,
@@ -2319,6 +2339,7 @@ export function exportSewaToCsv(
         k.namaPihak,
         k.noWa,
         arm?.nama ?? "",
+        arm?.warna ?? "",
         arm?.platNomor ?? "",
         "Kontrak Bulanan",
         k.tanggalMulai,

@@ -1,17 +1,42 @@
+"use client";
+
+import { useState } from "react";
 import Image from "next/image";
-import { Car } from "@/types";
+import { Car, CarColorVariant } from "@/types";
 import { formatRupiah, companyInfo } from "@/lib/data";
-import { resolveCarCategory } from "@/lib/vehicle-photo";
+import { resolveCarCategory, resolveColorSwatch } from "@/lib/vehicle-photo";
 import { Clock, KeyRound, MessageCircle, UserCheck } from "lucide-react";
 
 export default function CarCard({ car }: { car: Car }) {
-  const waMessage = `Halo Fajar Trans Madiun, saya ingin menanyakan ketersediaan sewa mobil ${car.name} (${formatRupiah(car.price)}/${car.duration}).`;
+  const colorVariants: CarColorVariant[] =
+    car.colors && car.colors.length > 0
+      ? car.colors
+      : car.color
+        ? [
+            {
+              name: car.color,
+              swatch: resolveColorSwatch(car.color),
+              imageUrl: car.imageUrl,
+              unitCount: car.unitCount ?? 1,
+            },
+          ]
+        : [];
+
+  const [selectedColorIdx, setSelectedColorIdx] = useState(0);
+  const safeIdx =
+    selectedColorIdx < colorVariants.length ? selectedColorIdx : 0;
+  const activeVariant = colorVariants[safeIdx];
+  const activeImageUrl = activeVariant?.imageUrl ?? car.imageUrl;
+  const activeColorName = activeVariant?.name ?? car.color;
+
+  const colorLabel = activeColorName ? ` warna ${activeColorName}` : "";
+  const waMessage = `Halo Fajar Trans Madiun, saya ingin menanyakan ketersediaan sewa mobil ${car.name}${colorLabel} (${formatRupiah(car.price)}/${car.duration}).`;
   const waLink = `https://wa.me/${companyInfo.whatsapp}?text=${encodeURIComponent(waMessage)}`;
   const isWithDriver = car.duration.toLowerCase().includes("driver");
   const category = resolveCarCategory(car);
 
   return (
-    <article className="group bg-white rounded-2xl border border-[#E8E7E3] hover:border-[#D9820B]/55 transition-all duration-300 ease-out flex flex-col h-full overflow-hidden shadow-[0_1px_4px_rgba(20,20,18,0.03)] hover:shadow-[0_12px_28px_rgba(20,20,18,0.08)] hover:-translate-y-0.5 active:scale-[0.99]">
+    <article className="group bg-white rounded-2xl border border-[#E8E7E3] hover:border-[#D9820B]/55 transition-all duration-300 ease-out flex flex-col h-full overflow-hidden shadow-[0_1px_4px_rgba(20,20,18,0.03)] hover:shadow-[0_12px_28px_rgba(20,20,18,0.08)] hover:-translate-y-0.5">
       {/* Studio Image Stage */}
       <div className="relative h-48 sm:h-52 bg-[#F6F6F4] px-6 pt-5 pb-4 flex items-center justify-center overflow-hidden">
         <span className="absolute top-3.5 left-3.5 z-10 px-2.5 py-0.5 rounded-md bg-white/95 border border-[#E8E7E3] text-[11px] font-semibold text-[#595954]">
@@ -20,8 +45,12 @@ export default function CarCard({ car }: { car: Car }) {
 
         <div className="relative w-full h-full transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]">
           <Image
-            src={car.imageUrl}
-            alt={car.name}
+            src={activeImageUrl}
+            alt={
+              activeColorName
+                ? `${car.name} warna ${activeColorName}`
+                : car.name
+            }
             fill
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
             className="object-contain drop-shadow-[0_10px_16px_rgba(20,20,18,0.14)]"
@@ -36,6 +65,52 @@ export default function CarCard({ car }: { car: Car }) {
             {car.name}
           </h3>
         </div>
+
+        {/* Color Variants */}
+        {colorVariants.length > 1 ? (
+          <div
+            className="mt-2.5 flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label={`Pilihan warna ${car.name}`}
+          >
+            {colorVariants.map((variant, idx) => {
+              const active = idx === safeIdx;
+              return (
+                <button
+                  key={variant.name}
+                  type="button"
+                  onClick={() => setSelectedColorIdx(idx)}
+                  aria-pressed={active}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
+                    active
+                      ? "border-[#141412] bg-[#141412] text-white shadow-[0_2px_8px_rgba(20,20,18,0.12)]"
+                      : "border-[#E3E2DD] bg-[#F8F8F6] text-[#4A4944] hover:border-[#B8B6AF] hover:bg-white"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`w-2.5 h-2.5 rounded-full shrink-0 border ${
+                      active ? "border-white/45" : "border-black/20"
+                    }`}
+                    style={{ backgroundColor: variant.swatch }}
+                  />
+                  {variant.name}
+                </button>
+              );
+            })}
+          </div>
+        ) : colorVariants.length === 1 ? (
+          <div className="mt-2.5 flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border border-[#E6E5E0] bg-[#F8F8F6] text-[#4A4944]">
+              <span
+                aria-hidden="true"
+                className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/20"
+                style={{ backgroundColor: colorVariants[0].swatch }}
+              />
+              Warna {colorVariants[0].name}
+            </span>
+          </div>
+        ) : null}
 
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#595954]">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F6F6F4]">

@@ -351,8 +351,9 @@ try {
   const createArm = await apiPost({
     action: "save-armada",
     input: {
-      nama: "Innova Zenix Hybrid",
+      nama: "Innova Reborn AT",
       platNomor: "AE 9988 FT",
+      warna: "Hitam",
       kategori: "MPV",
       tipeDefault: "Lepas Kunci",
       tarifHarian: 850000,
@@ -360,13 +361,18 @@ try {
   });
   assert.equal(createArm.status, 200);
   assert.equal(createArm.json.data.armada.length, 1);
+  assert.equal(createArm.json.data.armada[0].warna, "Hitam");
   const armId = createArm.json.data.armada[0].id;
 
-  // Verify public /armada reflects new vehicle WITHOUT leaking plate number!
+  // Verify public /armada reflects new vehicle & color WITHOUT leaking plate number!
   const publicArmadaHtml = await (await fetch(`http://127.0.0.1:${appPort}/armada`)).text();
   assert.ok(
-    publicArmadaHtml.includes("Innova Zenix Hybrid"),
+    publicArmadaHtml.includes("Innova Reborn AT"),
     "Public /armada should reflect synced vehicle from Supabase"
+  );
+  assert.ok(
+    publicArmadaHtml.includes("Hitam"),
+    "Public /armada should display vehicle color"
   );
   assert.equal(
     publicArmadaHtml.includes("AE 9988 FT"),
@@ -379,8 +385,9 @@ try {
     action: "save-armada",
     input: {
       id: armId,
-      nama: "Innova Zenix Hybrid AT",
+      nama: "Innova Reborn AT",
       platNomor: "AE 9988 FT",
+      warna: "Putih",
       kategori: "MPV",
       tipeDefault: "Lepas Kunci",
       tarifHarian: 900000,
@@ -388,6 +395,7 @@ try {
   });
   assert.equal(updArm.status, 200);
   assert.equal(updArm.json.data.armada[0].tarifHarian, 900000);
+  assert.equal(updArm.json.data.armada[0].warna, "Putih");
 
   // Toggle Servis -> Siap
   assert.equal((await apiPost({ action: "toggle-armada", armadaId: armId, kondisi: "Servis" })).status, 200);
@@ -482,7 +490,7 @@ try {
   assert.equal((await apiPost({ action: "delete-armada", armadaId: armId })).status, 200);
   const imp = await apiPost({ action: "import-catalog" });
   assert.equal(imp.status, 200);
-  assert.equal(imp.json.addedCount, 11);
+  assert.equal(imp.json.addedCount, 12);
 
   // Destructive bulk-wipe actions are intentionally removed from live API
   assert.equal((await apiPost({ action: "reset-all" })).status, 400);

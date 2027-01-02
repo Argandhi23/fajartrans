@@ -44,7 +44,13 @@ export default function ArmadaCatalogClient({ cars }: { cars: Car[] }) {
       if (category !== "Semua" && cat !== category) return false;
       if (service === "Lepas Kunci" && isDriver) return false;
       if (service === "Dengan Supir" && !isDriver) return false;
-      if (q && !`${car.name} ${cat} ${car.duration}`.toLowerCase().includes(q)) {
+      const colorText = car.colors?.map((v) => v.name).join(" ") ?? car.color ?? "";
+      if (
+        q &&
+        !`${car.name} ${cat} ${car.duration} ${colorText}`
+          .toLowerCase()
+          .includes(q)
+      ) {
         return false;
       }
       return true;
@@ -59,6 +65,16 @@ export default function ArmadaCatalogClient({ cars }: { cars: Car[] }) {
     return result;
   }, [cars, category, service, sort, query]);
 
+  const totalUnits = useMemo(
+    () => cars.reduce((sum, c) => sum + (c.unitCount ?? 1), 0),
+    [cars]
+  );
+
+  const filteredUnits = useMemo(
+    () => filteredCars.reduce((sum, c) => sum + (c.unitCount ?? 1), 0),
+    [filteredCars]
+  );
+
   return (
     <div className="bg-white min-h-screen pb-24">
       {/* Compact Showroom Header */}
@@ -69,15 +85,15 @@ export default function ArmadaCatalogClient({ cars }: { cars: Car[] }) {
               Katalog Armada Fajar Trans
             </h1>
             <p className="text-sm sm:text-base text-[#595954] mt-2.5 leading-relaxed">
-              Pilih tipe mobil yang sesuai kebutuhan—semua unit dicek mesin dan
-              kebersihan kabinnya sebelum serah terima.
+              Pilih tipe mobil dan warna yang sesuai kebutuhan—semua unit dicek
+              mesin dan kebersihan kabinnya sebelum serah terima.
             </p>
           </div>
 
           <div className="anim-enter-delay-1 shrink-0 text-xs text-[#595954]">
             Menampilkan{" "}
             <strong className="text-[#141412] tabular-nums">
-              {filteredCars.length} dari {cars.length} unit
+              {filteredCars.length} model ({filteredUnits} dari {totalUnits} unit)
             </strong>
           </div>
         </div>
@@ -116,7 +132,7 @@ export default function ArmadaCatalogClient({ cars }: { cars: Car[] }) {
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Cari Innova, Brio, Hiace..."
+                placeholder="Cari Brio, Avanza FC, Innova, putih..."
                 className="w-full h-9 rounded-xl border border-[#DDDCD7] bg-white pl-9 pr-3 text-xs text-[#141412] placeholder:text-[#9A9992] focus:border-[#D9820B] focus:outline-none"
               />
             </div>

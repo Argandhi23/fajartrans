@@ -73,8 +73,9 @@ export default function PengaturanSection({
 
     const sampleArmada: ArmadaItem = {
       id: "ARM-00",
-      nama: "Innova Reborn",
+      nama: "Innova Reborn AT",
       platNomor: "AE xxxx XX",
+      warna: "Hitam",
       kategori: "MPV",
       tipeDefault: "Lepas Kunci",
       tarifHarian: 600000,

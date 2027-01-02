@@ -31,6 +31,7 @@ interface VehicleRow {
   id: string;
   nama: string;
   plat_nomor: string;
+  warna?: string | null;
   kategori: ArmadaItem["kategori"];
   tipe_default: ArmadaItem["tipeDefault"];
   tarif_harian: number;
@@ -124,6 +125,7 @@ function toArmadaItem(row: VehicleRow): ArmadaItem {
     id: row.id,
     nama: row.nama,
     platNomor: row.plat_nomor ?? "",
+    warna: row.warna ?? "",
     kategori: row.kategori,
     tipeDefault: row.tipe_default,
     tarifHarian: Number(row.tarif_harian),
@@ -138,6 +140,7 @@ function toVehicleRow(item: ArmadaItem): VehicleRow {
     id: item.id,
     nama: item.nama,
     plat_nomor: item.platNomor,
+    warna: item.warna ?? "",
     kategori: item.kategori,
     tipe_default: item.tipeDefault,
     tarif_harian: item.tarifHarian,

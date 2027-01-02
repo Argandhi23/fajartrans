@@ -15,7 +15,7 @@ const CATEGORY_META: Array<{
     category: "City Car",
     label: "City Car",
     href: "/armada?kategori=City%20Car",
-    fallbackPrice: 275000,
+    fallbackPrice: 300000,
   },
   {
     category: "MPV",
@@ -25,14 +25,14 @@ const CATEGORY_META: Array<{
   },
   {
     category: "Minibus",
-    label: "Hiace & Elf",
+    label: "Hiace & Minibus",
     href: "/armada?kategori=Minibus",
     fallbackPrice: 1200000,
   },
 ];
 
 export default function HeroSection({ cars }: { cars: Car[] }) {
-  const totalCars = cars.length;
+  const totalUnits = cars.reduce((sum, car) => sum + (car.unitCount ?? 1), 0);
   const quickCategories = CATEGORY_META.map((item) => {
     const matching = cars.filter(
       (car) => resolveCarCategory(car) === item.category
@@ -77,7 +77,7 @@ export default function HeroSection({ cars }: { cars: Car[] }) {
                 href="/armada"
                 className="h-11 px-6 rounded-full bg-[#F6F6F4] hover:bg-[#141412] hover:text-white active:scale-[0.97] text-[#141412] font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all"
               >
-                Lihat {totalCars} Armada
+                Lihat {totalUnits} Armada
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
@@ -89,7 +89,7 @@ export default function HeroSection({ cars }: { cars: Car[] }) {
           <div className="relative w-full max-w-4xl mx-auto aspect-[16/7.6] sm:aspect-[16/6.6] anim-drift">
             <Image
               src="/rent.png"
-              alt="Pilihan armada Fajar Trans Madiun: Isuzu Elf, Innova Reborn, Avanza, dan Toyota Hiace"
+              alt="Pilihan armada Fajar Trans Madiun: Honda Brio, Avanza, Xenia, Innova Reborn, dan Toyota Hiace"
               fill
               priority
               sizes="(max-width: 1024px) 100vw, 900px"

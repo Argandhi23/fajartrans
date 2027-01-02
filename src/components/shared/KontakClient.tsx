@@ -93,11 +93,21 @@ export default function KontakClient({ cars }: { cars: Car[] }) {
                     onChange={(e) => setSelectedCarId(e.target.value)}
                     className="w-full h-11 rounded-xl border border-[#DDDCD7] bg-white px-3.5 text-sm text-[#141412] focus:border-[#D9820B] focus:outline-none"
                   >
-                    {cars.map((car) => (
-                      <option key={car.id} value={car.id}>
-                        {car.name} — {formatRupiah(car.price)} ({car.duration})
-                      </option>
-                    ))}
+                    {cars.map((car) => {
+                      const colorSummary =
+                        car.colors && car.colors.length > 0
+                          ? ` (${car.colors.map((c) => c.name).join(" / ")})`
+                          : car.color
+                            ? ` (${car.color})`
+                            : "";
+                      return (
+                        <option key={car.id} value={car.id}>
+                          {car.name}
+                          {colorSummary} — {formatRupiah(car.price)} (
+                          {car.duration})
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 

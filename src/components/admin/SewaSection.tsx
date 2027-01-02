@@ -890,6 +890,7 @@ export default function SewaSection({
                     {data.armada.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.nama}
+                        {a.warna ? ` · ${a.warna}` : ""}
                         {a.platNomor ? ` (${a.platNomor})` : ""} —{" "}
                         {formatRupiah(a.tarifHarian)}
                         {activeContractIds.has(a.id) ? " [Kontrak]" : ""}

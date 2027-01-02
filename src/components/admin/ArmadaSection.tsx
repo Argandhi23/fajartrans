@@ -8,7 +8,11 @@ import {
   getArmadaLiveStatuses,
   getTodayWib,
 } from "@/lib/admin";
-import { resolveVehiclePhoto } from "@/lib/vehicle-photo";
+import {
+  resolveColorSwatch,
+  resolveVehiclePhoto,
+  VEHICLE_COLOR_OPTIONS,
+} from "@/lib/vehicle-photo";
 import type {
   ArmadaInput,
   ArmadaItem,
@@ -49,6 +53,7 @@ function createEmptyForm(): ArmadaInput {
   return {
     nama: "",
     platNomor: "",
+    warna: "Putih",
     kategori: "MPV",
     tipeDefault: "Lepas Kunci",
     tarifHarian: 350000,
@@ -96,6 +101,7 @@ export default function ArmadaSection({
       id: item.id,
       nama: item.nama,
       platNomor: item.platNomor,
+      warna: item.warna,
       kategori: item.kategori,
       tipeDefault: item.tipeDefault,
       tarifHarian: item.tarifHarian,
@@ -152,8 +158,8 @@ export default function ArmadaSection({
           </h2>
           <p className="text-sm text-[#615F58] mt-1 max-w-md mx-auto">
             Tambahkan mobil satu per satu dengan plat nomor asli, atau isi cepat
-            dari 11 model katalog website Fajar Trans lalu lengkapi plat
-            nomornya nanti.
+            dari katalog armada resmi Fajar Trans lalu lengkapi plat nomornya
+            nanti.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-3">
             <button
@@ -171,7 +177,7 @@ export default function ArmadaSection({
               className="h-10 px-4 rounded-xl border border-[#D8D4CA] bg-white hover:bg-[#F7F6F2] text-sm font-medium text-[#1A1916] inline-flex items-center gap-2 disabled:opacity-50 cursor-pointer"
             >
               <Download className="w-4 h-4 text-[#C27200]" />
-              Impor Katalog (11 Mobil)
+              Impor Katalog Resmi
             </button>
           </div>
         </div>
@@ -204,8 +210,12 @@ export default function ArmadaSection({
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="relative w-16 h-12 rounded-xl bg-[#F7F6F2] border border-[#EEECE6] shrink-0 overflow-hidden">
                         <Image
-                          src={resolveVehiclePhoto(armada.nama)}
-                          alt={armada.nama}
+                          src={resolveVehiclePhoto(armada.nama, armada.warna)}
+                          alt={
+                            armada.warna
+                              ? `${armada.nama} warna ${armada.warna}`
+                              : armada.nama
+                          }
                           fill
                           sizes="64px"
                           className="object-contain p-1"
@@ -215,9 +225,29 @@ export default function ArmadaSection({
                         <h3 className="text-base font-semibold text-[#1A1916] truncate">
                           {armada.nama}
                         </h3>
-                        <p className="text-xs text-[#615F58] mt-0.5 truncate">
-                          {armada.platNomor || "Plat belum diisi"} &middot;{" "}
-                          {armada.kategori} &middot; {armada.tipeDefault}
+                        <p className="text-xs text-[#615F58] mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          <span>{armada.platNomor || "Plat belum diisi"}</span>
+                          {armada.warna ? (
+                            <>
+                              <span>&middot;</span>
+                              <span className="inline-flex items-center gap-1 font-medium text-[#1A1916]">
+                                <span
+                                  aria-hidden="true"
+                                  className="w-2.5 h-2.5 rounded-full border border-black/20 shrink-0"
+                                  style={{
+                                    backgroundColor: resolveColorSwatch(
+                                      armada.warna
+                                    ),
+                                  }}
+                                />
+                                {armada.warna}
+                              </span>
+                            </>
+                          ) : null}
+                          <span>&middot;</span>
+                          <span>{armada.kategori}</span>
+                          <span>&middot;</span>
+                          <span>{armada.tipeDefault}</span>
                         </p>
                       </div>
                     </div>
@@ -388,6 +418,27 @@ export default function ArmadaSection({
             </div>
 
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
+              <div className="flex items-center gap-3 rounded-xl bg-[#F7F6F2] border border-[#EEECE6] p-2.5">
+                <div className="relative w-20 h-13 rounded-lg bg-white border border-[#E6E3DC] shrink-0 overflow-hidden">
+                  <Image
+                    src={resolveVehiclePhoto(form.nama, form.warna)}
+                    alt={form.nama || "Pratinjau mobil"}
+                    fill
+                    sizes="80px"
+                    className="object-contain p-1"
+                  />
+                </div>
+                <div className="min-w-0 text-xs text-[#615F58]">
+                  <p className="font-semibold text-[#1A1916] truncate">
+                    {form.nama || "Pratinjau Katalog"}
+                  </p>
+                  <p className="mt-0.5">
+                    Foto katalog otomatis menyesuaikan nama model &amp; warna
+                    unit.
+                  </p>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-medium text-[#373631] mb-1.5">
                   Nama Mobil *
@@ -397,7 +448,49 @@ export default function ArmadaSection({
                   required
                   value={form.nama}
                   onChange={(e) => setForm({ ...form, nama: e.target.value })}
-                  placeholder="Contoh: Innova Reborn AT"
+                  placeholder="Contoh: Avanza Veloz FC MT / Innova Reborn AT"
+                  className={INPUT_CLS}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#373631] mb-1.5">
+                  Warna Unit
+                </label>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {VEHICLE_COLOR_OPTIONS.map((opt) => {
+                    const selected =
+                      (form.warna ?? "").trim().toLowerCase() ===
+                      opt.name.toLowerCase();
+                    return (
+                      <button
+                        key={opt.name}
+                        type="button"
+                        onClick={() => setForm({ ...form, warna: opt.name })}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                          selected
+                            ? "border-[#1A1916] bg-[#1A1916] text-white"
+                            : "border-[#D8D4CA] bg-white text-[#373631] hover:bg-[#F7F6F2]"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`w-2.5 h-2.5 rounded-full border ${
+                            selected ? "border-white/45" : "border-black/20"
+                          }`}
+                          style={{ backgroundColor: opt.swatch }}
+                        />
+                        {opt.name}
+                      </button>
+                    );
+                  })}
+                </div>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={form.warna ?? ""}
+                  onChange={(e) => setForm({ ...form, warna: e.target.value })}
+                  placeholder="Putih, Hitam, Merah, Lemon, Kuning, Silver..."
                   className={INPUT_CLS}
                 />
               </div>
@@ -416,7 +509,7 @@ export default function ArmadaSection({
                         platNomor: e.target.value.toUpperCase(),
                       })
                     }
-                    placeholder="AE 1024 KN"
+                    placeholder="AE 1234 XX"
                     className={INPUT_CLS}
                   />
                 </div>

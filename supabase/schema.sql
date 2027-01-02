@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS public.vehicles (
   id text PRIMARY KEY CHECK (id ~ '^[A-Z0-9_-]{2,32}$'),
   nama text NOT NULL CHECK (char_length(trim(nama)) >= 2 AND char_length(nama) <= 120),
   plat_nomor text NOT NULL DEFAULT '' CHECK (char_length(plat_nomor) <= 24),
+  warna text NOT NULL DEFAULT '' CHECK (char_length(warna) <= 40),
   kategori text NOT NULL CHECK (kategori IN ('City Car', 'MPV', 'Minibus')),
   tipe_default text NOT NULL CHECK (tipe_default IN ('Lepas Kunci', 'Dengan Supir')),
   tarif_harian bigint NOT NULL CHECK (tarif_harian > 0 AND tarif_harian <= 100000000),
@@ -186,9 +187,9 @@ BEGIN
   DELETE FROM public.vehicles;
 
   IF p_vehicles IS NOT NULL AND jsonb_typeof(p_vehicles) = 'array' AND jsonb_array_length(p_vehicles) > 0 THEN
-    INSERT INTO public.vehicles (id, nama, plat_nomor, kategori, tipe_default, tarif_harian, kondisi, catatan, created_at)
+    INSERT INTO public.vehicles (id, nama, plat_nomor, warna, kategori, tipe_default, tarif_harian, kondisi, catatan, created_at)
     SELECT
-      r->>'id', r->>'nama', COALESCE(r->>'plat_nomor', ''), r->>'kategori', r->>'tipe_default',
+      r->>'id', r->>'nama', COALESCE(r->>'plat_nomor', ''), COALESCE(r->>'warna', ''), r->>'kategori', r->>'tipe_default',
       (r->>'tarif_harian')::bigint, COALESCE(r->>'kondisi', 'Siap'), COALESCE(r->>'catatan', ''),
       COALESCE((r->>'created_at')::timestamptz, now())
     FROM jsonb_array_elements(p_vehicles) AS r;
@@ -461,17 +462,22 @@ GRANT EXECUTE ON FUNCTION public.ops_revoke_session_jti(text, timestamptz) TO se
 REVOKE ALL ON FUNCTION public.ops_is_session_revoked(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.ops_is_session_revoked(text) TO service_role;
 
-INSERT INTO public.vehicles (id, nama, plat_nomor, kategori, tipe_default, tarif_harian, kondisi, catatan)
+-- Seed template katalog resmi (plat nomor asli diisi privat via Supabase / panel /admin)
+INSERT INTO public.vehicles (id, nama, plat_nomor, warna, kategori, tipe_default, tarif_harian, kondisi, catatan)
 VALUES
-  ('ARM-01', 'New Agya', '', 'City Car', 'Lepas Kunci', 275000, 'Siap', ''),
-  ('ARM-02', 'New Ayla', '', 'City Car', 'Lepas Kunci', 275000, 'Siap', ''),
-  ('ARM-03', 'Brio MT', '', 'City Car', 'Lepas Kunci', 300000, 'Siap', ''),
-  ('ARM-04', 'Brio AT', '', 'City Car', 'Lepas Kunci', 300000, 'Siap', ''),
-  ('ARM-05', 'All New Avanza', '', 'MPV', 'Lepas Kunci', 350000, 'Siap', ''),
-  ('ARM-06', 'All New Xenia', '', 'MPV', 'Lepas Kunci', 350000, 'Siap', ''),
-  ('ARM-07', 'New Ertiga', '', 'MPV', 'Lepas Kunci', 350000, 'Siap', ''),
-  ('ARM-08', 'Innova Reborn', '', 'MPV', 'Lepas Kunci', 600000, 'Siap', ''),
-  ('ARM-09', 'Hiace Commuter', '', 'Minibus', 'Dengan Supir', 1200000, 'Siap', ''),
-  ('ARM-10', 'Elf Long Giga', '', 'Minibus', 'Dengan Supir', 1400000, 'Siap', ''),
-  ('ARM-11', 'Hiace Premio', '', 'Minibus', 'Dengan Supir', 1500000, 'Siap', '')
+  ('ARM-01', 'New Brio MT', '', 'Putih', 'City Car', 'Lepas Kunci', 300000, 'Siap', 'Manual'),
+  ('ARM-02', 'New Brio MT', '', 'Merah', 'City Car', 'Lepas Kunci', 300000, 'Siap', 'Manual'),
+  ('ARM-03', 'New Brio AT', '', 'Lemon', 'City Car', 'Lepas Kunci', 300000, 'Siap', 'Matic'),
+  ('ARM-04', 'Brio AT', '', 'Kuning', 'City Car', 'Lepas Kunci', 300000, 'Siap', 'Matic'),
+  ('ARM-05', 'Brio AT', '', 'Kuning', 'City Car', 'Lepas Kunci', 300000, 'Siap', 'Matic'),
+  ('ARM-06', 'All New Avanza AT', '', 'Hitam', 'MPV', 'Lepas Kunci', 350000, 'Siap', 'Matic'),
+  ('ARM-07', 'All New Avanza AT', '', 'Hitam', 'MPV', 'Lepas Kunci', 350000, 'Siap', 'Matic'),
+  ('ARM-08', 'All New Xenia MT', '', 'Putih', 'MPV', 'Lepas Kunci', 350000, 'Siap', 'Manual'),
+  ('ARM-09', 'Avanza Veloz FC MT', '', 'Putih', 'MPV', 'Lepas Kunci', 350000, 'Siap', 'Manual'),
+  ('ARM-10', 'Xenia FC MT', '', 'Putih', 'MPV', 'Lepas Kunci', 350000, 'Siap', 'Manual'),
+  ('ARM-11', 'Innova Reborn AT', '', 'Hitam', 'MPV', 'Lepas Kunci', 600000, 'Siap', 'Matic'),
+  ('ARM-12', 'Innova Reborn AT', '', 'Hitam', 'MPV', 'Lepas Kunci', 600000, 'Siap', 'Matic'),
+  ('ARM-13', 'Innova Reborn AT', '', 'Putih', 'MPV', 'Lepas Kunci', 600000, 'Siap', 'Matic'),
+  ('ARM-14', 'Hiace Premio', '', 'Putih', 'Minibus', 'Dengan Supir', 1500000, 'Siap', ''),
+  ('ARM-15', 'Hiace Commuter', '', 'Silver', 'Minibus', 'Dengan Supir', 1200000, 'Siap', '')
 ON CONFLICT (id) DO NOTHING;

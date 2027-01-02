@@ -10,6 +10,7 @@ export interface ArmadaItem {
   id: string;
   nama: string;
   platNomor: string;
+  warna: string;
   kategori: ArmadaKategori;
   tipeDefault: TipeSewa;
   tarifHarian: number;
@@ -111,6 +112,7 @@ export interface ArmadaInput {
   id?: string;
   nama: string;
   platNomor?: string;
+  warna?: string;
   kategori: ArmadaKategori;
   tipeDefault: TipeSewa;
   tarifHarian: number;
@@ -163,6 +165,8 @@ export interface CatalogCarTemplate {
   name: string;
   price: number;
   duration: string;
+  color?: string;
+  colors?: Array<{ name: string; unitCount?: number }>;
 }
 
 export interface CostBreakdown {

@@ -720,6 +720,7 @@ export default function KontrakSection({
                     return (
                       <option key={a.id} value={a.id}>
                         {a.nama}
+                        {a.warna ? ` · ${a.warna}` : ""}
                         {a.platNomor ? ` (${a.platNomor})` : ""}
                         {isContracted ? " [Sudah Kontrak]" : ""}
                         {a.kondisi === "Servis" ? " [Servis]" : ""}
